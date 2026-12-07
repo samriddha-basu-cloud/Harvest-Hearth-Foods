@@ -70,15 +70,21 @@ export function simulate(state, s, opts = {}) {
   const N = opts.months || g.months || 60;
   const rr = runRate(state, s, opts.vc);
   const lag = s.lag || 0;
+  // Stage gate failed: wave 2 never goes live; year-2 spend shrinks to recurring lines x keepShare
+  const gateFail = !!opts.gateFail;
+  const recurringY2 = sum(state.budget.filter((b) => b.nature === 'Recurring').map((b) => +b.y2 || 0)) * (state.gate?.keepShare ?? 1);
+  const y2 = gateFail ? recurringY2 : bt.y2;
+  const w2 = gateFail ? 0 : 1;
   const months = [], core = [], dcR = [], logR = [], ben = [], cost = [], net = [], cum = [], pv = [];
   let c = 0, pay = null, npv = 0, peak = 0, peakM = 0;
   for (let m = 1; m <= N; m++) {
-    const cr = g.cov1 * ramp(m, g.w1s, g.w1f, lag) + (1 - g.cov1) * ramp(m, g.w2s, g.w2f, lag);
+    const cr = g.cov1 * ramp(m, g.w1s, g.w1f, lag) + w2 * (1 - g.cov1) * ramp(m, g.w2s, g.w2f, lag);
     const dr = Math.max(cr, m >= g.qws + lag ? g.qw : 0);
-    const lr = g.cov1 * ramp(m, g.l1s, g.l1f, lag) + (1 - g.cov1) * ramp(m, g.l2s, g.l2f, lag);
+    const lr = g.cov1 * ramp(m, g.l1s, g.l1f, lag) + w2 * (1 - g.cov1) * ramp(m, g.l2s, g.l2f, lag);
     const b = (rr.core * cr + rr.dc * dr + rr.log * lr) / 12;
     const scale = bt.total > 0 ? s.impl / bt.total : 0;
-    const k = m <= 12 ? (bt.y1 * scale) / 12 : m <= 24 ? (bt.y2 * scale) / 12 : s.run / 12;
+    const runAfter = gateFail ? s.run * g.cov1 + (s.run - s.run * g.cov1) * 0.5 : s.run; // wave-1-only run cost (assumption: half the scale cost saved)
+    const k = m <= 12 ? (bt.y1 * scale) / 12 : m <= 24 ? (y2 * scale) / 12 : runAfter / 12;
     const n = b - k;
     const prev = c;
     c += n;
@@ -88,6 +94,7 @@ export function simulate(state, s, opts = {}) {
     if (c < peak) { peak = c; peakM = m; }
     months.push(m); core.push(cr); dcR.push(dr); logR.push(lr); ben.push(b); cost.push(k); net.push(n); cum.push(c); pv.push(p);
   }
+  if (pay === null && peak >= 0) pay = 0; // never under water
   const at = (m) => (m <= N ? cum[m - 1] : null);
   const net5 = cum[N - 1];
   const years = [];
@@ -222,4 +229,129 @@ export function serviceTradeoff(state) {
 export function checkShares(state) {
   const c = state.case;
   return c.shareReturns + c.shareOverprod + c.shareDC + c.shareTransit;
+}
+
+// ---------------------------------------------------------------- goal seek
+export const GOAL_LEVERS = {
+  mult: { label: 'All wastage levers (× multiplier)', lo: 0, hi: 3, fmt: 'x' },
+  rR: { label: 'Returns reduction', lo: 0, hi: 1, fmt: 'pct' },
+  vc: { label: 'Variable-cost share', lo: 0.2, hi: 1, fmt: 'pct' },
+  impl: { label: '24-month spend (₹ cr)', lo: 0.5, hi: 60, fmt: 'cr' },
+  lag: { label: 'Adoption delay (months)', lo: 0, hi: 36, fmt: 'mo' },
+  cov1: { label: 'Wave 1 share of volume', lo: 0, hi: 1, fmt: 'pct' },
+};
+function applyLever(state, s, lever, x) {
+  const st = lever === 'cov1' ? { ...state, glob: { ...state.glob, cov1: x } } : state;
+  let sc = s, vc;
+  if (lever === 'mult') sc = { ...s, rR: s.rR * x, rO: s.rO * x, rD: s.rD * x, rT: s.rT * x };
+  else if (lever === 'rR') sc = { ...s, rR: x };
+  else if (lever === 'impl') sc = { ...s, impl: x };
+  else if (lever === 'lag') sc = { ...s, lag: x };
+  else if (lever === 'vc') vc = x;
+  return { st, sc, vc };
+}
+function metricOf(sim, metric, H) {
+  if (metric === 'payback') return sim.payback ?? H + 100;
+  if (metric === 'npv') return sim.npv;
+  if (metric === 'net5') return sim.net5;
+  return sim.rr.cashable;
+}
+// Finds the lever value at which the metric hits the target (payback: the boundary value that just meets it)
+export function goalSeek(state, { scen = 'Base', lever = 'mult', metric = 'payback', target = 30 }) {
+  const s0 = resolveScenario(state, scen);
+  const L = GOAL_LEVERS[lever];
+  const H = state.glob.months;
+  const f = (x) => { const { st, sc, vc } = applyLever(state, s0, lever, x); return metricOf(simulate(st, sc, { vc }), metric, H) - target; };
+  const current = lever === 'mult' ? 1 : lever === 'vc' ? state.glob.vc : lever === 'cov1' ? state.glob.cov1 : s0[lever];
+  let lo = L.lo, hi = L.hi;
+  const flo = f(lo), fhi = f(hi);
+  if (Math.sign(flo) === Math.sign(fhi)) return { ok: false, current, reason: 'The target cannot be reached anywhere in the lever range.' };
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2, fm = f(mid);
+    if (Math.sign(fm) === Math.sign(flo)) lo = mid; else hi = mid;
+  }
+  let x = (lo + hi) / 2;
+  if (lever === 'lag') x = Math.floor(x);
+  // for payback, pick the side that actually meets the target
+  if (metric === 'payback') {
+    const meets = (v) => f(v) <= 1e-9;
+    x = meets(lo) ? lo : hi;
+    if (lever === 'lag') { x = Math.floor(x); while (x > 0 && !meets(x)) x--; }
+  }
+  return { ok: true, value: x, current, direction: Math.sign(fhi - flo) };
+}
+
+// ---------------------------------------------------------------- Monte Carlo
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function normal(rand) { let u = 0, v = 0; while (u === 0) u = rand(); while (v === 0) v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function Phi(z) { // standard normal CDF (Abramowitz-Stegun 7.1.26)
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
+  return 0.5 * (1 + Math.sign(z) * y);
+}
+function tri(u, a, m, b) { // inverse CDF of triangular(a, mode m, b)
+  if (b <= a) return a;
+  const fc = (m - a) / (b - a);
+  return u < fc ? a + Math.sqrt(u * (b - a) * (m - a)) : b - Math.sqrt((1 - u) * (b - a) * (b - m));
+}
+export function quantile(sorted, q) {
+  if (!sorted.length) return null;
+  const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+// Levers drawn from triangular(Conservative, Base, Optimistic); correlation via a shared normal factor.
+export function monteCarlo(state) {
+  const r = state.risk, H = state.glob.months, lim = state.case.paybackLimit;
+  const C = resolveScenario(state, 'Cons'), B = resolveScenario(state, 'Base'), O = resolveScenario(state, 'Opt');
+  const rand = mulberry32(Math.round(r.seed) || 1);
+  const rho = Math.max(0, Math.min(0.99, r.rho));
+  const keys = ['rR', 'rO', 'rD', 'rT', 'km', 'trip'];
+  const pay = [], npv = [], cut = [];
+  let meets = 0, neg = 0, never = 0;
+  const n = Math.max(50, Math.min(20000, Math.round(r.runs)));
+  for (let i = 0; i < n; i++) {
+    const z0 = normal(rand);
+    const draw = () => Phi(rho * z0 + Math.sqrt(1 - rho * rho) * normal(rand));
+    const s = { ...B };
+    keys.forEach((k) => { const lo = Math.min(C[k], O[k]), hi = Math.max(C[k], O[k]); s[k] = tri(draw(), lo, Math.min(Math.max(B[k], lo), hi), hi); });
+    const uBad = 1 - draw(); // bad luck correlates with delay and overspend
+    s.lag = Math.round(tri(uBad, 0, 0, r.lagMax));
+    s.impl = r.spendToCap ? B.impl + (state.case.budgetCap - B.impl) * tri(uBad, 0, 0, 1) : B.impl;
+    const vc = tri(draw(), r.vcLow, state.glob.vc, r.vcHigh);
+    const sim = simulate(state, s, { vc });
+    const p = sim.payback;
+    if (p === null) never++;
+    pay.push(p === null ? H + 1 : p);
+    npv.push(sim.npv);
+    cut.push(sim.rr.wastagePct);
+    if (p !== null && p <= lim) meets++;
+    if (sim.npv < 0) neg++;
+  }
+  const sp = [...pay].sort((a, b) => a - b), sn = [...npv].sort((a, b) => a - b), sc = [...cut].sort((a, b) => a - b);
+  const bins = (arr, lo, hi, k) => { const w = (hi - lo) / k || 1; const c = new Array(k).fill(0); arr.forEach((v) => { c[Math.min(k - 1, Math.max(0, Math.floor((v - lo) / w)))]++; }); return { counts: c, edges: Array.from({ length: k }, (_, i) => lo + i * w), w }; };
+  return {
+    n, pMeet: meets / n, pNeg: neg / n, pNever: never / n,
+    pay: { p10: quantile(sp, 0.1), p50: quantile(sp, 0.5), p90: quantile(sp, 0.9), mean: sum(pay) / n },
+    npv: { p10: quantile(sn, 0.1), p50: quantile(sn, 0.5), p90: quantile(sn, 0.9), mean: sum(npv) / n },
+    cut: { p10: quantile(sc, 0.1), p50: quantile(sc, 0.5), p90: quantile(sc, 0.9) },
+    payHist: bins(pay, Math.floor(sp[0]), Math.ceil(sp[n - 1]) + 1, 24),
+    npvHist: bins(npv, Math.floor(sn[0]), Math.ceil(sn[n - 1]) + 1, 24),
+    at: new Date().toISOString(),
+  };
+}
+
+// ---------------------------------------------------------------- change log vs defaults
+export function diffState(state, def, prefix = '', out = []) {
+  for (const k of Object.keys(def)) {
+    if (['active', 'version', 'risk', 'goal'].includes(k) && !prefix) continue;
+    const path = prefix ? prefix + '.' + k : k;
+    const a = state?.[k], d = def[k];
+    if (Array.isArray(d)) {
+      if (k === 'budget' || k === 'runCost') {
+        if (JSON.stringify(a) !== JSON.stringify(d)) out.push({ path, kind: 'array', from: d.length + ' lines', to: (a || []).length + ' lines', whole: true });
+      } else if (JSON.stringify(a) !== JSON.stringify(d)) out.push({ path, kind: 'array', from: JSON.stringify(d), to: JSON.stringify(a), whole: true });
+    } else if (d && typeof d === 'object') diffState(a, d, path, out);
+    else if (typeof d === 'number' ? Math.abs((+a) - d) > 1e-9 : a !== d) out.push({ path, from: d, to: a });
+  }
+  return out;
 }

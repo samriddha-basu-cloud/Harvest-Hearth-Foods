@@ -1,7 +1,7 @@
 import { h, win, field, table, lcd, setText, num, cr, pct, mo, int, getPath, setPath, badge, download } from './ui.js';
-import { chart, PAL, SC_COLOR, gridOpts } from './charts.js';
-import { SCENARIOS, SCENARIO_LABEL } from './defaults.js';
-import { simulate, resolveScenario, runRate } from './model.js';
+import { chart, PAL, SC_COLOR, gridOpts, arcBorder } from './charts.js';
+import { SCENARIOS, SCENARIO_LABEL, labelFor, defaultState } from './defaults.js';
+import { simulate, resolveScenario, runRate, goalSeek, GOAL_LEVERS, monteCarlo, diffState } from './model.js';
 
 // ---------------------------------------------------------------- helpers
 const led = (ok) => h('span', { class: 'led ' + (ok ? 'led-on' : 'led-off'), 'aria-label': ok ? 'pass' : 'fail' });
@@ -24,7 +24,7 @@ function bridgeOpts(valueTitle, fmt, extra = {}) {
 function cellInput(state, path, unit, onChange, opts = {}) {
   const raw = getPath(state, path);
   const view = unit === 'pct' ? +(raw * 100).toFixed(4) : raw;
-  const i = h('input', { type: 'number', class: 'inp inp-cell', value: view, step: opts.step ?? (unit === 'pct' ? 0.5 : unit === 'int' ? 1 : 0.05), min: opts.min ?? 0, max: opts.max, 'aria-label': opts.label || path, disabled: opts.disabled });
+  const i = h('input', { type: 'number', id: 'f-' + path.replace(/\./g, '-'), class: 'inp inp-cell', value: view, step: opts.step ?? (unit === 'pct' ? 0.5 : unit === 'int' ? 1 : 0.05), min: opts.min ?? 0, max: opts.max, 'aria-label': opts.label || path, disabled: opts.disabled });
   const commit = () => {
     const x = parseFloat(i.value);
     if (!isFinite(x)) return;
@@ -74,8 +74,14 @@ VIEWS.push({
           lcd('WASTAGE CUT', 'k-wcut', ''),
           lcd('CO2 INTENSITY', 'k-em', 'vs FY26 baseline'))),
       grid('two',
-        win('Cumulative net cash: all scenarios (₹ cr)', { icon: '📈', help: 'Benefits minus every programme and run cost, month by month. Where a line crosses zero is the payback month. The dashed red line is the payback guardrail.' }, canvasBox('c-dash-cum', 300, 'Cumulative cash chart')),
-        win('Guardrail check', { icon: '🚦' }, h('ul', { class: 'checks', id: 'dash-checks' }), h('div', { id: 'dash-warn', class: 'warn-box' }))),
+        win('Cumulative net cash: all scenarios (₹ cr)', { icon: '📈', help: 'Benefits minus every programme and run cost, month by month. Where a line crosses zero is the payback month. The dashed red line is the payback guardrail. Pin a reference to compare your edits against a saved version.' },
+          canvasBox('c-dash-cum', 300, 'Cumulative cash chart'),
+          h('div', { class: 'btn-row' },
+            h('button', { class: 'btn', onclick: () => ctx.pin() }, '📌 Pin current as reference'),
+            ctx.ref ? h('button', { class: 'btn', onclick: () => ctx.unpin() }, '✕ Unpin') : null,
+            h('span', { class: 'muted', id: 'dash-ref' }))),
+        win('Guardrail check', { icon: '🚦' }, h('ul', { class: 'checks', id: 'dash-checks' }), h('div', { id: 'dash-warn', class: 'warn-box' }),
+          h('div', { class: 'changes-line' }, h('span', { id: 'dash-changes' }), ' ', h('button', { class: 'btn btn-sm', onclick: () => ctx.go('report') }, 'View change log →')))),
       grid('two',
         win('Quick tune: ' + SCENARIO_LABEL[a] + ' scenario', { icon: '🎛', help: 'The most powerful levers for the active scenario. The full set lives under Assumptions.' },
           ...levers.map(([k, l, u, mn, mx]) => field(s, `scen.${a}.${k}`, { label: l, unit: u, min: mn, max: mx, slider: true }, ctx.onChange)),
@@ -85,11 +91,11 @@ VIEWS.push({
   },
   update(ctx, R) {
     const s = ctx.state, A = R.scen[s.active].sim, lim = s.case.paybackLimit;
-    setText('k-pay', A.payback === null ? 'NEVER' : num(A.payback, 1) + ' MO', A.payback !== null && A.payback <= lim ? 'ok' : 'bad');
+    setText('k-pay', A.payback === null ? 'never' : num(A.payback, 1) + ' mo', A.payback !== null && A.payback <= lim ? 'ok' : 'bad');
     setText('k-npv', cr(A.npv), A.npv >= 0 ? 'ok' : 'bad');
     setText('k-rr', cr(A.rr.cashable));
     setText('k-net5', cr(A.net5), A.net5 >= 0 ? 'ok' : 'bad');
-    setText('k-roi', num(A.roi, 2) + 'X', A.roi >= 1 ? 'ok' : 'bad');
+    setText('k-roi', num(A.roi, 2) + '×', A.roi >= 1 ? 'ok' : 'bad');
     setText('k-peak', cr(A.peak)); setText('k-peak-sub', A.peakM ? 'at month ' + A.peakM : '');
     setText('k-wcut', pct(A.rr.wastagePct)); setText('k-wcut-sub', pct(s.case.wastage / s.case.revenue) + ' → ' + pct(A.rr.newWastageRate) + ' of revenue');
     setText('k-em', '-' + pct(R.em.reduction), R.em.met ? 'ok' : 'bad'); setText('k-em-sub', 'target -' + pct(s.case.emTarget, 0) + ' by FY29');
@@ -98,12 +104,13 @@ VIEWS.push({
       type: 'line',
       data: {
         labels: Array.from({ length: N }, (_, i) => i + 1),
-        datasets: SCENARIOS.map((k) => ({ label: SCENARIO_LABEL[k], data: R.scen[k].sim.cum, borderColor: SC_COLOR[k], backgroundColor: SC_COLOR[k], borderWidth: k === s.active ? 4 : 2, pointRadius: 0, stepped: false })),
+        datasets: [...SCENARIOS.map((k) => ({ label: SCENARIO_LABEL[k], data: R.scen[k].sim.cum, borderColor: SC_COLOR[k], backgroundColor: SC_COLOR[k], borderWidth: k === s.active ? 4 : 2, pointRadius: 0, tension: 0.15 })),
+          ...(ctx.ref ? [{ label: 'Reference: ' + ctx.ref.label, data: ctx.ref.cum.slice(0, N), borderColor: PAL.grey, backgroundColor: PAL.grey, borderDash: [6, 4], borderWidth: 2, pointRadius: 0 }] : [])],
       },
       options: {
         interaction: { mode: 'index', intersect: false },
         scales: { x: gridOpts({ title: { display: true, text: 'Month from approval' }, ticks: { maxTicksLimit: 12 } }), y: gridOpts({ title: { display: true, text: '₹ cr' } }) },
-        plugins: { guides: { lines: [{ axis: 'x', value: lim - 1, label: lim + '-mo guardrail' }, { axis: 'y', value: 0, color: '#000', dash: [2, 2] }] }, tooltip: { callbacks: { title: (i) => 'Month ' + i[0].label, label: (i) => i.dataset.label + ': ' + cr(i.raw, 2) } } },
+        plugins: { guides: { lines: [{ axis: 'x', value: lim - 1, label: lim + '-mo guardrail' }, { axis: 'y', value: 0, color: PAL.black, dash: [2, 2] }] }, tooltip: { callbacks: { title: (i) => 'Month ' + i[0].label, label: (i) => i.dataset.label + ': ' + cr(i.raw, 2) } } },
       },
     });
     const ul = document.getElementById('dash-checks'); ul.innerHTML = '';
@@ -123,7 +130,15 @@ VIEWS.push({
       ['ROI (5-yr)', (k) => num(R.scen[k].sim.roi, 2) + '×'],
       ['Meets payback guardrail', (k) => { const pb = R.scen[k].sim.payback; return pb !== null && pb <= lim ? 'YES' : 'NO'; }],
     ];
-    cmp.append(table(['Metric', ...SCENARIOS.map((k) => SCENARIO_LABEL[k])], rows.map(([l, f]) => [l, ...SCENARIOS.map(f)]), { cls: 'tbl-num' }));
+    const ref = ctx.ref;
+    const refCol = ref ? [cr(ref.k.impl, 2), pct(ref.k.cut), cr(ref.k.rr), cr(ref.k.net), cr(ref.k.ben24), cr(ref.k.cum24), mo(ref.k.payback), cr(ref.k.npv), num(ref.k.roi, 2) + '×', ref.k.payback !== null && ref.k.payback <= lim ? 'YES' : 'NO'] : null;
+    cmp.append(table(['Metric', ...SCENARIOS.map((k) => SCENARIO_LABEL[k]), ...(ref ? ['📌 Reference'] : [])], rows.map(([l, f], i) => [l, ...SCENARIOS.map(f), ...(ref ? [refCol[i]] : [])]), { cls: 'tbl-num' }));
+    if (ref) {
+      const dPay = A.payback !== null && ref.k.payback !== null ? A.payback - ref.k.payback : null;
+      setText('dash-ref', `${SCENARIO_LABEL[s.active]} vs reference: payback ${dPay === null ? 'n/a' : (dPay > 0 ? '+' : '') + num(dPay, 1) + ' mo'}, NPV ${(A.npv - ref.k.npv >= 0 ? '+' : '') + cr(A.npv - ref.k.npv)}`);
+    }
+    const nCh = diffState(s, defaultState()).length;
+    setText('dash-changes', nCh ? `${nCh} input${nCh > 1 ? 's' : ''} changed from the PDF / default values.` : 'All inputs are at the PDF / default values.');
   },
 });
 
@@ -197,7 +212,7 @@ VIEWS.push({
     chart('c-case-src', { type: 'bar', data: { labels: src, datasets: [{ data: vals, backgroundColor: [PAL.navy, PAL.teal, PAL.olive, PAL.maroon] }] }, options: { plugins: { legend: { display: false }, barLabels: { show: true, fmt: (v) => num(v, 1) } }, scales: { y: gridOpts({ beginAtZero: true, title: { display: true, text: '₹ cr' } }), x: gridOpts() } } });
     const cats = [['Curd', c.catCurdRev, c.catCurdW], ['Paneer', c.catPaneerRev, c.catPaneerW], ['RTC', c.catRTCRev, c.catRTCW], ['Bakery', c.catBakeryRev, c.catBakeryW]];
     chart('c-case-cat', { type: 'bar', data: { labels: cats.map((x) => x[0]), datasets: [{ label: 'Wastage % of revenue', data: cats.map((x) => (x[1] ? (x[2] / x[1]) * 100 : 0)), backgroundColor: PAL.teal }] }, options: { plugins: { legend: { display: false }, barLabels: { show: true, fmt: (v) => num(v, 1) + '%' } }, scales: { y: gridOpts({ beginAtZero: true, title: { display: true, text: '% of category revenue' } }), x: gridOpts() } } });
-    chart('c-case-ch', { type: 'doughnut', data: { labels: ['General trade', 'Modern trade', 'Quick commerce', 'HoReCa'], datasets: [{ data: [c.chGT, c.chMT, c.chQC, c.chHoReCa], backgroundColor: [PAL.navy, PAL.teal, PAL.purple, PAL.olive], borderColor: '#000' }] }, options: { plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: (i) => i.label + ': ' + cr(i.raw, 0) } } } } });
+    chart('c-case-ch', { type: 'doughnut', data: { labels: ['General trade', 'Modern trade', 'Quick commerce', 'HoReCa'], datasets: [{ data: [c.chGT, c.chMT, c.chQC, c.chHoReCa], backgroundColor: [PAL.navy, PAL.teal, PAL.purple, PAL.olive], borderColor: arcBorder() }] }, options: { plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: (i) => i.label + ': ' + cr(i.raw, 0) } } } } });
   },
 });
 
@@ -300,7 +315,7 @@ VIEWS.push({
     const st = document.getElementById('bud-status'); st.innerHTML = '';
     st.append(led(bt.total <= s.case.budgetCap + 1e-9), ` Committed ${cr(bt.total, 2)} of the ${cr(s.case.budgetCap, 1)} ceiling — ${bt.total <= s.case.budgetCap + 1e-9 ? 'within budget' : 'OVER BUDGET by ' + cr(-bt.reserve, 2)}. Tranche 1 (months 1–12): ${cr(bt.y1, 2)}; tranche 2 (on month-9 evidence): ${cr(bt.y2, 2)}.`);
     const nat = Object.entries(bt.byNature);
-    chart('c-bud-nat', { type: 'doughnut', data: { labels: nat.map((x) => x[0]), datasets: [{ data: nat.map((x) => x[1]), backgroundColor: [PAL.navy, PAL.teal, PAL.olive, PAL.maroon, PAL.purple], borderColor: '#000' }] }, options: { plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: (i) => i.label + ': ' + cr(i.raw, 2) } } } } });
+    chart('c-bud-nat', { type: 'doughnut', data: { labels: nat.map((x) => x[0]), datasets: [{ data: nat.map((x) => x[1]), backgroundColor: [PAL.navy, PAL.teal, PAL.olive, PAL.maroon, PAL.purple], borderColor: arcBorder() }] }, options: { plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: (i) => i.label + ': ' + cr(i.raw, 2) } } } } });
   },
 });
 
@@ -378,9 +393,9 @@ VIEWS.push({
   update(ctx, R) {
     const lim = ctx.state.case.paybackLimit, H = ctx.state.glob.months;
     const rows = [...R.sens, { label: 'Base', payback: R.scen.Base.sim.payback, net5: R.scen.Base.sim.net5 }].map((r) => ({ ...r, v: r.payback ?? H + 1 })).sort((a, b) => b.v - a.v);
-    chart('c-sens', { type: 'bar', data: { labels: rows.map((r) => r.label), datasets: [{ data: rows.map((r) => r.v), backgroundColor: rows.map((r) => (r.label === 'Base' ? PAL.navy : r.v > lim ? PAL.red : PAL.teal)) }] }, options: { indexAxis: 'y', plugins: { legend: { display: false }, barLabels: { show: true, fmt: (v) => (v > H ? '>' + H : num(v, 1)) }, guides: { lines: [{ axis: 'x', value: lim, label: lim + ' mo', pos: 'bottom' }] } }, scales: { x: gridOpts({ beginAtZero: true, suggestedMax: lim + 8, title: { display: true, text: 'Payback, months' } }), y: gridOpts({ ticks: { autoSkip: false } }) } } });
+    chart('c-sens', { type: 'bar', data: { labels: rows.map((r) => (narrow() && r.label.length > 22 ? r.label.slice(0, 21) + '…' : r.label)), datasets: [{ data: rows.map((r) => r.v), backgroundColor: rows.map((r) => (r.label === 'Base' ? PAL.navy : r.v > lim ? PAL.red : PAL.teal)) }] }, options: { indexAxis: 'y', plugins: { legend: { display: false }, barLabels: { show: true, fmt: (v) => (v > H ? '>' + H : num(v, 1)) }, guides: { lines: [{ axis: 'x', value: lim, label: lim + ' mo', pos: 'bottom' }] } }, scales: { x: gridOpts({ beginAtZero: true, suggestedMax: lim + 8, title: { display: true, text: 'Payback, months' } }), y: gridOpts({ ticks: { autoSkip: false } }) } } });
     const be = document.getElementById('sens-be'); be.innerHTML = '';
-    be.append(h('div', { class: 'lcd-inline' }, R.be.mult === null ? 'NO BREAK-EVEN' : '× ' + num(R.be.mult, 2)),
+    be.append(h('div', { class: 'lcd-inline' }, R.be.mult === null ? 'no break-even' : '× ' + num(R.be.mult, 2)),
       p(R.be.mult === null ? 'Even tripling the levers does not meet the guardrail. Check costs and timing.' : `Wastage levers can fall to ${pct(R.be.mult, 0)} of their Base values (total wastage cut ${pct(R.be.wastagePct)}) and payback still meets ${lim} months.`));
     const t = document.getElementById('sens-tbl'); t.innerHTML = '';
     t.append(table(['Case', 'Payback', '5-yr net'], rows.map((r) => ({ _cls: r.payback === null || r.payback > lim ? 'bad-row' : '', cells: [r.label, mo(r.payback), cr(r.net5)] })), { cls: 'tbl-num tbl-small' }));
@@ -665,3 +680,141 @@ VIEWS.push({
   },
   update() {},
 });
+
+// ---------------------------------------------------------------- RISK LAB
+const METRICS = { payback: 'Payback (months) ≤', npv: 'NPV (₹ cr) =', net5: 'Horizon net cash (₹ cr) =', rr: 'Run-rate cashable (₹ cr/yr) =' };
+const fmtLever = (lever, v) => { const f = GOAL_LEVERS[lever].fmt; return f === 'pct' ? pct(v) : f === 'cr' ? cr(v, 2) : f === 'mo' ? num(v, 0) + ' months' : '× ' + num(v, 3); };
+function selectEl(state, path, options, onChange, label) {
+  const cur = getPath(state, path);
+  return h('select', { class: 'inp', 'aria-label': label, id: 'f-' + path.replace(/\./g, '-'), onchange: (e) => { setPath(state, path, e.target.value); onChange(path); } },
+    Object.entries(options).map(([k, l]) => h('option', { value: k, selected: k === cur }, l)));
+}
+VIEWS.push({
+  id: 'risk', title: 'Risk Lab', icon: '🎲',
+  build(ctx) {
+    const s = ctx.state, f = (k, l, u, o = {}) => field(s, 'risk.' + k, { label: l, unit: u, src: 'set', ...o }, ctx.onChange);
+    return [
+      grid('two',
+        win('Goal seek: what has to be true?', { icon: '🎯', help: 'Pick a target and one lever. The solver re-runs the full monthly model to find the value of that lever that just hits the target, holding everything else constant.' },
+          h('div', { class: 'goal-row' },
+            h('label', {}, 'Scenario ', selectEl(s, 'goal.scen', Object.fromEntries(SCENARIOS.map((k) => [k, SCENARIO_LABEL[k]])), ctx.onChange, 'Goal scenario')),
+            h('label', {}, 'Target ', selectEl(s, 'goal.metric', METRICS, ctx.onChange, 'Goal metric')),
+            h('label', {}, cellInput(s, 'goal.target', 'num', ctx.onChange, { step: 1, min: -1000, label: 'Target value' }))),
+          h('div', { class: 'goal-row' }, h('label', {}, 'by changing ', selectEl(s, 'goal.lever', Object.fromEntries(Object.entries(GOAL_LEVERS).map(([k, v]) => [k, v.label])), ctx.onChange, 'Goal lever'))),
+          h('div', { id: 'goal-out', class: 'goal-out' }),
+          h('div', { class: 'btn-row' }, h('button', { class: 'btn btn-primary', id: 'goal-apply', onclick: () => ctx.applyGoal() }, 'Apply this value to the scenario'))),
+        win('Stage-gate simulator: what if the month-9 gate fails?', { icon: '🚧', help: 'Gate passes: the plan as modelled. Gate fails: wave 2 never launches, year-2 spend falls to the recurring lines × the share kept, and only wave-1 benefits continue. This is the CFO\'s downside protection.' },
+          field(s, 'gate.keepShare', { label: 'Recurring year-2 spend kept if the gate fails', unit: 'pct', max: 100, slider: true }, ctx.onChange),
+          h('div', { id: 'gate-out' }), canvasBox('c-gate', 220, 'Gate pass vs fail'))),
+      win('Monte Carlo: how likely is the payback guardrail?', { icon: '🎲', help: 'Each run draws every wastage and logistics lever from a triangular distribution (Conservative = low, Base = most likely, Optimistic = high), plus delay, overspend and the variable-cost share. Correlation makes good and bad outcomes cluster, as they do in real programmes.' },
+        grid('three',
+          h('div', {}, f('runs', 'Number of runs', 'int', { min: 100, max: 20000, step: 100 }), f('seed', 'Random seed', 'int', { min: 1, max: 99999 })),
+          h('div', {}, f('rho', 'Correlation between levers (0–0.99)', 'num', { min: 0, max: 0.99, step: 0.05, slider: true }), f('lagMax', 'Worst-case delay', 'mo', { max: 24 })),
+          h('div', {}, f('vcLow', 'Variable-cost share: low', 'pct', { min: 30, max: 100 }), f('vcHigh', 'Variable-cost share: high', 'pct', { min: 30, max: 100 }),
+            h('label', { class: 'mini' }, h('input', { type: 'checkbox', checked: s.risk.spendToCap, onchange: (e) => { s.risk.spendToCap = e.target.checked; ctx.onChange('risk'); } }), ' Allow overspend up to the ₹ ceiling'))),
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn btn-primary', onclick: () => ctx.runMC() }, '▶ Run simulation'), h('span', { id: 'mc-stale', class: 'muted' })),
+        h('div', { id: 'mc-out' }),
+        grid('two', canvasBox('c-mc-pay', 240, 'Payback distribution'), canvasBox('c-mc-npv', 240, 'NPV distribution'))),
+    ];
+  },
+  update(ctx, R) {
+    const s = ctx.state, g = s.goal;
+    const res = goalSeek(s, { scen: g.scen, lever: g.lever, metric: g.metric, target: +g.target });
+    ctx.goalResult = res;
+    const go = document.getElementById('goal-out'); go.innerHTML = '';
+    if (!res.ok) { go.append(h('div', { class: 'verdict v-bad' }, '✕ ' + res.reason)); document.getElementById('goal-apply').disabled = true; }
+    else {
+      document.getElementById('goal-apply').disabled = false;
+      const verb = g.metric === 'payback' ? (res.direction > 0 ? 'at most' : 'at least') : 'exactly';
+      go.append(h('div', { class: 'lcd-inline' }, fmtLever(g.lever, res.value)),
+        p(`${GOAL_LEVERS[g.lever].label} must be ${verb} `, h('b', {}, fmtLever(g.lever, res.value)), ` (today: ${fmtLever(g.lever, res.current)}) for ${SCENARIO_LABEL[g.scen]} to hit ${METRICS[g.metric].replace(/[≤=]/, '').trim().toLowerCase()} ${g.metric === 'payback' ? '≤ ' + g.target + ' months' : '= ' + g.target}.`),
+        p(h('small', { class: 'muted' }, 'Gap to today: ' + fmtLever(g.lever, res.current) + ' → ' + fmtLever(g.lever, res.value) + '. Press Apply to write it into the scenario (Ctrl+Z undoes).')));
+    }
+    // stage gate
+    const sc = resolveScenario(s, s.active);
+    const pass = R.scen[s.active].sim, fail = simulate(s, sc, { gateFail: true });
+    const spend = (sim) => sum24(sim.cost);
+    const go2 = document.getElementById('gate-out'); go2.innerHTML = '';
+    go2.append(table(['(' + SCENARIO_LABEL[s.active] + ')', 'Gate passes', 'Gate fails'], [
+      ['Spend months 1–24', cr(spend(pass), 2), cr(spend(fail), 2)],
+      ['Peak cash exposure', cr(pass.peak), cr(fail.peak)],
+      ['Payback', mo(pass.payback), mo(fail.payback)],
+      ['NPV', cr(pass.npv), cr(fail.npv)],
+      ['Horizon net cash', cr(pass.net5), cr(fail.net5)],
+    ], { cls: 'tbl-num tbl-small' }));
+    chart('c-gate', { type: 'line', data: { labels: pass.months, datasets: [{ label: 'Gate passes', data: pass.cum, borderColor: PAL.navy, pointRadius: 0, borderWidth: 3 }, { label: 'Gate fails (wave 1 only)', data: fail.cum, borderColor: PAL.maroon, borderDash: [6, 4], pointRadius: 0, borderWidth: 2 }] }, options: { interaction: { mode: 'index', intersect: false }, scales: { x: gridOpts({ ticks: { maxTicksLimit: 10 } }), y: gridOpts() }, plugins: { guides: { lines: [{ axis: 'x', value: s.gate.month - 1, label: 'gate m' + s.gate.month, color: PAL.grey }, { axis: 'y', value: 0, color: PAL.black, dash: [2, 2] }] }, tooltip: { callbacks: { label: (i) => i.dataset.label + ': ' + cr(i.raw, 2) } } } } });
+    // Monte Carlo (runs once automatically on first visit)
+    ctx.ensureMC();
+    const mc = ctx.mc;
+    const stale = document.getElementById('mc-stale');
+    const out = document.getElementById('mc-out'); out.innerHTML = '';
+    if (!mc) { stale.textContent = 'Not run yet.'; return; }
+    stale.textContent = ctx.mcStale() ? '⚠ Inputs changed since this run: press Run again.' : `Last run: ${mc.n.toLocaleString()} scenarios.`;
+    const lim = s.case.paybackLimit;
+    out.append(h('div', { class: 'grid lcd-grid' },
+      tile('P(PAYBACK ≤ ' + lim + ')', pct(mc.pMeet, 0), mc.pMeet >= 0.7 ? 'ok' : 'bad', 'share of runs inside guardrail'),
+      tile('PAYBACK P50', num(mc.pay.p50, 1) + ' mo', mc.pay.p50 <= lim ? 'ok' : 'bad', `P10 ${num(mc.pay.p10, 1)} · P90 ${num(mc.pay.p90, 1)}`),
+      tile('NPV P50', cr(mc.npv.p50), mc.npv.p50 >= 0 ? 'ok' : 'bad', `P10 ${cr(mc.npv.p10)} · P90 ${cr(mc.npv.p90)}`),
+      tile('P(NPV < 0)', pct(mc.pNeg, 1), mc.pNeg <= 0.1 ? 'ok' : 'bad', `wastage cut P50 ${pct(mc.cut.p50, 0)}`)));
+    const H = s.glob.months;
+    chart('c-mc-pay', { type: 'bar', data: { labels: mc.payHist.edges.map((e) => num(e, 0)), datasets: [{ label: 'Runs', data: mc.payHist.counts, backgroundColor: mc.payHist.edges.map((e) => (e + mc.payHist.w / 2 <= lim ? PAL.teal : PAL.maroon)), barPercentage: 1, categoryPercentage: 0.95 }] }, options: { plugins: { legend: { display: false }, title: { display: true, text: 'Payback (months)' + (mc.pNever ? `; ${pct(mc.pNever, 1)} never pay back within ${H}` : '') } }, scales: { x: gridOpts({ ticks: { maxTicksLimit: 12 } }), y: gridOpts({ title: { display: true, text: 'runs' } }) } } });
+    chart('c-mc-npv', { type: 'bar', data: { labels: mc.npvHist.edges.map((e) => num(e, 0)), datasets: [{ label: 'Runs', data: mc.npvHist.counts, backgroundColor: mc.npvHist.edges.map((e) => (e + mc.npvHist.w / 2 >= 0 ? PAL.navy : PAL.red)), barPercentage: 1, categoryPercentage: 0.95 }] }, options: { plugins: { legend: { display: false }, title: { display: true, text: 'NPV (₹ cr)' } }, scales: { x: gridOpts({ ticks: { maxTicksLimit: 12 } }), y: gridOpts({ title: { display: true, text: 'runs' } }) } } });
+  },
+});
+const sum24 = (arr) => arr.slice(0, 24).reduce((a, b) => a + b, 0);
+function tile(label, value, state, sub) {
+  return h('div', { class: 'lcd-tile' }, h('div', { class: 'lcd-label' }, label), h('div', { class: 'lcd', 'data-state': state }, value), h('div', { class: 'lcd-sub' }, sub));
+}
+
+// ---------------------------------------------------------------- REPORT
+VIEWS.push({
+  id: 'report', title: 'Board Report', icon: '📋',
+  build(ctx) {
+    return [
+      win('Board report: live one-pager', { icon: '📋', help: 'A printable summary that rebuilds from the current inputs. Print it or save as PDF from the print dialog, or copy it as text for an email or a doc.' },
+        h('div', { class: 'btn-row no-print' },
+          h('button', { class: 'btn btn-primary', onclick: () => ctx.printReport() }, '🖨 Print / save as PDF'),
+          h('button', { class: 'btn', onclick: () => ctx.copyReport() }, '📋 Copy as text')),
+        h('article', { id: 'report', class: 'report' })),
+      win('Change log: inputs that differ from the PDF / defaults', { icon: '📝', cls: 'no-print', help: 'Every input you have changed, with its original value. Revert any line on its own, or reset everything from the toolbar.' }, h('div', { id: 'changes' })),
+    ];
+  },
+  update(ctx, R) {
+    const s = ctx.state, lim = s.case.paybackLimit, A = R.scen[s.active].sim, sc = R.scen[s.active].s;
+    const okPay = A.payback !== null && A.payback <= lim;
+    const el = document.getElementById('report'); el.innerHTML = '';
+    const sec = (t, ...k) => h('section', { class: 'rep-sec' }, h('h3', {}, t), ...k);
+    el.append(
+      h('header', { class: 'rep-head' }, h('div', {}, h('div', { class: 'rep-kicker' }, 'HARVEST HEARTH FOODS · BOARD INVESTMENT PROPOSAL'), h('h2', {}, 'FreshLoop: make the shelf pull, not the plant push')), h('div', { class: 'rep-date' }, new Date().toLocaleString())),
+      h('p', { class: 'rep-lead' }, `Recommendation: approve ${cr(sc.impl, 2)} (ceiling ${cr(s.case.budgetCap, 1)}) in two tranches, ${cr(R.bt.y1 * sc.impl / (R.bt.total || 1), 2)} now and ${cr(R.bt.y2 * sc.impl / (R.bt.total || 1), 2)} on month-${s.gate.month} evidence. In the ${SCENARIO_LABEL[s.active].toLowerCase()} case wastage falls ${pct(A.rr.wastagePct)} (${pct(s.case.wastage / s.case.revenue)} → ${pct(A.rr.newWastageRate)} of revenue), the plan returns ${cr(A.rr.cashable)} a year at run-rate and pays back in ${mo(A.payback)}${okPay ? ', inside' : ', OUTSIDE'} the ${lim}-month guardrail.`),
+      sec('Scenarios', table(['', ...SCENARIOS.map((k) => SCENARIO_LABEL[k])], [
+        ['24-month spend', ...SCENARIOS.map((k) => cr(R.scen[k].s.impl, 2))],
+        ['Wastage cut', ...SCENARIOS.map((k) => pct(R.scen[k].sim.rr.wastagePct))],
+        ['Run-rate cashable / yr', ...SCENARIOS.map((k) => cr(R.scen[k].sim.rr.cashable))],
+        ['Payback', ...SCENARIOS.map((k) => mo(R.scen[k].sim.payback))],
+        ['NPV @ ' + pct(s.glob.disc, 0), ...SCENARIOS.map((k) => cr(R.scen[k].sim.npv))],
+        ['Peak exposure', ...SCENARIOS.map((k) => cr(R.scen[k].sim.peak))],
+      ], { cls: 'tbl-num' })),
+      sec('Guardrails', h('ul', { class: 'checks' }, R.checks.map((c) => h('li', {}, h('span', { class: 'led ' + (c.ok ? 'led-on' : 'led-off') }), h('b', {}, c.label), ' ', h('span', { class: 'muted' }, c.detail))))),
+      sec('Risk', p(`Break-even: wastage levers can fall to ${R.be.mult === null ? 'n/a' : pct(R.be.mult, 0)} of Base and still meet ${lim} months.`),
+        ctx.mc ? p(`Monte Carlo (${ctx.mc.n.toLocaleString()} runs${ctx.mcStale() ? ', inputs changed since' : ''}): ${pct(ctx.mc.pMeet, 0)} chance of meeting the guardrail; payback P10–P90 ${num(ctx.mc.pay.p10, 1)}–${num(ctx.mc.pay.p90, 1)} months; NPV P50 ${cr(ctx.mc.npv.p50)}.`) : p(h('i', {}, 'Run the Monte Carlo in the Risk Lab to add a probability statement.')),
+        (() => { const f = simulate(s, sc, { gateFail: true }); return p(`If the month-${s.gate.month} gate fails, wave 2 is not funded: peak exposure ${cr(f.peak)}, payback ${mo(f.payback)}.`); })()),
+      sec('Emissions', p(`Intensity ${num(R.em.I0, 3)} → ${num(R.em.I29, 3)} tCO₂e/t (−${pct(R.em.reduction)} vs −${pct(s.case.emTarget, 0)} target; ${R.em.met ? 'met' : 'missed'}). FreshLoop contributes ${pct(R.em.fl / R.em.E)} and the plant energy programme ${pct(R.em.pl / R.em.E)}.`)),
+      sec('Key assumptions', table(['Assumption', 'Value'], [
+        ['Variable-cost share of wastage value', pct(s.glob.vc, 0)], ['Distributor freshness bonus', pct(s.glob.gs, 0)], ['Logistics spend', pct(s.glob.logPct, 1) + ' of revenue'],
+        ['Returns / overproduction / DC / transit cut (' + SCENARIO_LABEL[s.active] + ')', [sc.rR, sc.rO, sc.rD, sc.rT].map((x) => pct(x, 0)).join(' / ')],
+        ['Wave 1 coverage; go-live', pct(s.glob.cov1, 0) + '; month ' + s.glob.w1s], ['Discount rate', pct(s.glob.disc, 0)],
+      ], { cls: 'tbl-small' })),
+    );
+    const diffs = diffState(s, defaultState());
+    const ch = document.getElementById('changes'); ch.innerHTML = '';
+    if (!diffs.length) { ch.append(p('No changes: every input is at its PDF / default value.')); return; }
+    const fmtV = (v) => (typeof v === 'number' ? String(+v.toFixed(4)) : String(v).slice(0, 40));
+    ch.append(table(['Input', 'Default', 'Now', ''], diffs.map((d) => [labelFor(d.path), fmtV(d.from), fmtV(d.to), h('button', { class: 'btn btn-sm', onclick: () => ctx.revert(d.path) }, '↶ Revert')]), { cls: 'tbl-small' }));
+    el.append(sec(`Changed from the PDF / defaults (${diffs.length})`, h('ul', { class: 'rep-changes' }, diffs.slice(0, 20).map((d) => h('li', {}, `${labelFor(d.path)}: ${fmtV(d.from)} → ${fmtV(d.to)}`)), diffs.length > 20 ? h('li', {}, `…and ${diffs.length - 20} more`) : null)));
+  },
+});
+
+// order of tabs
+const ORDER = ['dash', 'case', 'asm', 'budget', 'cash', 'sens', 'risk', 'emis', 'waste', 'strat', 'ai', 'road', 'report', 'help'];
+VIEWS.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));

@@ -51,7 +51,7 @@ export function win(title, { icon = '▣', cls = '', id, help } = {}, ...body) {
 }
 
 export const badge = (src) => {
-  const map = { pdf: ['PDF', 'b-pdf', 'Case fact from the PDF'], asm: ['ASSUMPTION', 'b-asm', 'Team assumption: change it'], calc: ['CALC', 'b-calc', 'Calculated'], ext: ['SOURCE', 'b-ext', 'External benchmark'] };
+  const map = { pdf: ['PDF', 'b-pdf', 'Case fact from the PDF'], asm: ['ASSUMPTION', 'b-asm', 'Team assumption: change it'], calc: ['CALC', 'b-calc', 'Calculated'], ext: ['SOURCE', 'b-ext', 'External benchmark'], set: ['SETTING', 'b-calc', 'Simulation setting'] };
   const [t, c, title] = map[src] || map.asm;
   return h('span', { class: 'badge ' + c, title }, t);
 };

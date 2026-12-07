@@ -1,19 +1,29 @@
 import '@fontsource/vt323';
 import '@fontsource/press-start-2p';
 import './style.css';
-import { defaultState, SCENARIOS, SCENARIO_LABEL } from './defaults.js';
-import { budgetTotals, allScenarios, sensitivity, breakEven, emissions, reconciliation, weighted, serviceTradeoff, checkShares, kmRetention } from './model.js';
+import { defaultState, SCENARIOS, SCENARIO_LABEL, labelFor, tabFor } from './defaults.js';
+import {
+  budgetTotals, allScenarios, sensitivity, breakEven, emissions, reconciliation, weighted, serviceTradeoff, checkShares, kmRetention,
+  monteCarlo,
+} from './model.js';
 import { VIEWS } from './views.js';
-import { destroyAll } from './charts.js';
-import { h, $, cr, pct, num, download, toast } from './ui.js';
+import { destroyAll, applyChartTheme } from './charts.js';
+import { h, $, cr, pct, num, download, toast, getPath, setPath } from './ui.js';
 
 const STORE = 'freshloop-sim-97';
+const THEMES = { glass: '✨ Glass (light)', 'glass-dark': '🌙 Glass (dark)', retro: '🖥 Retro 97' };
+const THEME_KEY = STORE + ':theme';
+let theme = localStorage.getItem(THEME_KEY) || 'glass';
+if (!THEMES[theme]) theme = 'glass';
+
 let state = loadInitial();
 let current = location.hash.startsWith('#tab=') ? location.hash.slice(5) : 'dash';
 if (!VIEWS.find((v) => v.id === current)) current = 'dash';
 let R = null;
+let ref = loadJSON(STORE + ':ref');
+let mc = null, mcKey = null;
 
-// ---------------------------------------------------------------- state
+// ---------------------------------------------------------------- state + persistence
 function deepMerge(base, over) {
   if (Array.isArray(base)) return Array.isArray(over) ? over : base;
   if (typeof base !== 'object' || base === null) return over ?? base;
@@ -21,22 +31,61 @@ function deepMerge(base, over) {
   for (const k of Object.keys(over || {})) out[k] = k in base ? deepMerge(base[k], over[k]) : over[k];
   return out;
 }
-function decodeShare(str) {
-  try { return JSON.parse(decodeURIComponent(escape(atob(str)))); } catch { return null; }
-}
+function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+function decodeShare(str) { try { return JSON.parse(decodeURIComponent(escape(atob(str)))); } catch { return null; } }
 function loadInitial() {
   const m = location.hash.match(/s=([^&]+)/);
   if (m) {
     const s = decodeShare(m[1]);
     if (s) { history.replaceState(null, '', location.pathname); return deepMerge(defaultState(), s); }
   }
-  try { const saved = JSON.parse(localStorage.getItem(STORE + ':auto')); if (saved) return deepMerge(defaultState(), saved); } catch { /* ignore */ }
-  return defaultState();
+  const saved = loadJSON(STORE + ':auto');
+  return saved ? deepMerge(defaultState(), saved) : defaultState();
 }
 let saveTimer;
 function autosave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { try { localStorage.setItem(STORE + ':auto', JSON.stringify(state)); } catch { /* quota */ } }, 300);
+}
+
+// ---------------------------------------------------------------- undo / redo
+const undo = { past: [], future: [], last: JSON.stringify(state), timer: null };
+function recordHistory() {
+  clearTimeout(undo.timer);
+  undo.timer = setTimeout(() => {
+    const now = JSON.stringify(state);
+    if (now === undo.last) return;
+    undo.past.push(undo.last);
+    if (undo.past.length > 100) undo.past.shift();
+    undo.future = [];
+    undo.last = now;
+    updateUndoButtons();
+  }, 350);
+}
+function stepHistory(dir) {
+  clearTimeout(undo.timer);
+  const now = JSON.stringify(state);
+  if (now !== undo.last) { undo.past.push(undo.last); undo.last = now; undo.future = []; }
+  const from = dir < 0 ? undo.past : undo.future, to = dir < 0 ? undo.future : undo.past;
+  if (!from.length) { toast(dir < 0 ? 'Nothing to undo.' : 'Nothing to redo.'); return; }
+  to.push(undo.last);
+  undo.last = from.pop();
+  state = deepMerge(defaultState(), JSON.parse(undo.last));
+  show(current); autosave(); updateUndoButtons();
+}
+function updateUndoButtons() {
+  const u = $('#btn-undo'), r = $('#btn-redo');
+  if (u) u.disabled = !undo.past.length && JSON.stringify(state) === undo.last;
+  if (r) r.disabled = !undo.future.length;
+}
+function replaceState(next, msg) { // whole-state replacement that stays undoable
+  clearTimeout(undo.timer);
+  const cur = JSON.stringify(state);
+  if (cur !== undo.last) undo.past.push(undo.last);
+  undo.past.push(cur); undo.future = [];
+  state = next; undo.last = JSON.stringify(state);
+  show(current); autosave(); updateUndoButtons();
+  if (msg) toast(msg);
 }
 
 // ---------------------------------------------------------------- compute
@@ -66,6 +115,7 @@ function compute() {
   const chSum = s.case.chGT + s.case.chMT + s.case.chQC + s.case.chHoReCa;
   if (Math.abs(chSum - s.case.revenue) > s.case.revenue * 0.01) warnings.push(`Channel revenues sum to ${cr(chSum, 0)} vs revenue ${cr(s.case.revenue, 0)}.`);
   if (s.alt.weights.reduce((a, b) => a + +b, 0) !== 100) warnings.push('Strategy weights do not add to 100% (scores are normalised).');
+  if (s.risk.vcLow > s.glob.vc || s.risk.vcHigh < s.glob.vc) warnings.push('Monte Carlo variable-cost range does not contain the base value.');
   R = {
     bt, scen, em, service, checks, warnings,
     sens: sensitivity(s), be: breakEven(s, 'Base'), recon: reconciliation(s),
@@ -73,14 +123,66 @@ function compute() {
   };
   return R;
 }
+const modelKey = () => { const { goal, active, ...rest } = state; return JSON.stringify(rest); };
 
-// ---------------------------------------------------------------- render
+// ---------------------------------------------------------------- view context
 const ctx = {
   get state() { return state; },
-  onChange: () => { refresh(); autosave(); },
-  rebuild: () => { show(current); autosave(); },
+  get ref() { return ref; },
+  get mc() { return mc; },
+  goalResult: null,
+  onChange: () => { refresh(); autosave(); recordHistory(); },
+  rebuild: () => { show(current); autosave(); recordHistory(); },
   results: () => R,
-  resetSection: (key) => { state[key] = defaultState()[key]; show(current); autosave(); toast('Reset ' + key + ' to defaults.'); },
+  go: (id) => show(id),
+  resetSection: (key) => replaceState({ ...state, [key]: defaultState()[key] }, 'Reset ' + key + ' to defaults (Ctrl+Z to undo).'),
+  revert: (path) => {
+    const next = JSON.parse(JSON.stringify(state));
+    setPath(next, path, JSON.parse(JSON.stringify(getPath(defaultState(), path))));
+    replaceState(next, 'Reverted ' + labelFor(path) + '.');
+  },
+  pin: () => {
+    compute();
+    const A = R.scen[state.active].sim, sc = R.scen[state.active].s;
+    const label = prompt('Name this reference:', `${SCENARIO_LABEL[state.active]} @ ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+    if (label === null) return;
+    ref = { label: label || 'Reference', cum: A.cum, k: { impl: sc.impl, cut: A.rr.wastagePct, rr: A.rr.cashable, net: A.rr.net, ben24: A.ben24, cum24: A.cum24, payback: A.payback, npv: A.npv, roi: A.roi } };
+    localStorage.setItem(STORE + ':ref', JSON.stringify(ref));
+    show(current); toast('Pinned "' + ref.label + '". Change inputs to compare.');
+  },
+  unpin: () => { ref = null; localStorage.removeItem(STORE + ':ref'); show(current); },
+  applyGoal: () => {
+    const res = ctx.goalResult, g = state.goal;
+    if (!res?.ok) return;
+    const next = JSON.parse(JSON.stringify(state));
+    const sc = next.scen[g.scen];
+    if (g.lever === 'mult') ['rR', 'rO', 'rD', 'rT'].forEach((k) => { sc[k] = +(sc[k] * res.value).toFixed(4); });
+    else if (g.lever === 'vc') next.glob.vc = +res.value.toFixed(4);
+    else if (g.lever === 'cov1') next.glob.cov1 = +res.value.toFixed(4);
+    else if (g.lever === 'impl') { sc.impl = +res.value.toFixed(3); sc.implLinked = false; }
+    else sc[g.lever] = g.lever === 'lag' ? res.value : +res.value.toFixed(4);
+    replaceState(next, 'Applied goal-seek result (Ctrl+Z to undo).');
+  },
+  runMC: () => {
+    const t0 = performance.now();
+    mc = monteCarlo(state); mcKey = modelKey();
+    refresh();
+    toast(`Ran ${mc.n.toLocaleString()} scenarios in ${Math.round(performance.now() - t0)} ms.`);
+  },
+  mcStale: () => !!mc && mcKey !== modelKey(),
+  ensureMC: () => { if (!mc) { mc = monteCarlo(state); mcKey = modelKey(); } },
+  printReport: () => {
+    document.body.classList.add('print-report');
+    window.addEventListener('afterprint', () => document.body.classList.remove('print-report'), { once: true });
+    window.print();
+    setTimeout(() => document.body.classList.remove('print-report'), 1500);
+  },
+  copyReport: () => {
+    const el = $('#report');
+    const txt = el ? el.innerText : '';
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Report copied as text.'), () => download('freshloop_report.txt', txt));
+    else download('freshloop_report.txt', txt);
+  },
 };
 
 function refresh() {
@@ -88,6 +190,7 @@ function refresh() {
   const v = VIEWS.find((x) => x.id === current);
   v.update(ctx, R);
   updateStatus();
+  updateUndoButtons();
 }
 
 function show(id) {
@@ -98,8 +201,10 @@ function show(id) {
   host.innerHTML = '';
   host.append(...view.build(ctx));
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', t.dataset.id === id ? 'true' : 'false'));
+  document.querySelectorAll('.dock-item').forEach((t) => t.classList.toggle('active', t.dataset.id === id));
   const sel = $('#tab-select'); if (sel) sel.value = id;
   $('#task-current').textContent = view.icon + ' ' + view.title;
+  $('#mb-view').textContent = view.title;
   history.replaceState(null, '', '#tab=' + id);
   refresh();
 }
@@ -111,6 +216,23 @@ function updateStatus() {
   const r = $('#status-r');
   r.textContent = fails ? `${fails} guardrail${fails > 1 ? 's' : ''} failing` : 'All guardrails OK';
   r.dataset.state = fails ? 'bad' : 'ok';
+  const chip = $('#mb-scen');
+  chip.textContent = `${SCENARIO_LABEL[state.active]} · ${A.payback === null ? 'no payback' : num(A.payback, 1) + ' mo'}`;
+  chip.dataset.state = fails ? 'bad' : 'ok';
+}
+
+// ---------------------------------------------------------------- theme
+function applyTheme(t, rebuild = true) {
+  theme = THEMES[t] ? t : 'glass';
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem(THEME_KEY, theme);
+  applyChartTheme(theme);
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.content = theme === 'retro' ? '#008080' : theme === 'glass-dark' ? '#1c1c2e' : '#dfe7f5';
+  const tt = $('#app-title');
+  if (tt) tt.textContent = theme === 'retro' ? 'FreshLoop Simulator 97 — Harvest Hearth Foods' : 'FreshLoop — Harvest Hearth Foods';
+  document.querySelectorAll('.theme-select').forEach((s) => { s.value = theme; });
+  if (rebuild && $('#view')) show(current);
 }
 
 // ---------------------------------------------------------------- toolbar actions
@@ -118,32 +240,32 @@ const actions = {
   save() {
     const name = prompt('Save scenario as:', 'My scenario ' + new Date().toLocaleDateString());
     if (!name) return;
-    const all = JSON.parse(localStorage.getItem(STORE + ':slots') || '{}');
+    const all = loadJSON(STORE + ':slots') || {};
     all[name] = state; localStorage.setItem(STORE + ':slots', JSON.stringify(all));
     toast('Saved "' + name + '" to this browser.');
   },
   open() {
-    const all = JSON.parse(localStorage.getItem(STORE + ':slots') || '{}');
+    const all = loadJSON(STORE + ':slots') || {};
     const names = Object.keys(all);
     openDialog('Open saved scenario', names.length ? h('ul', { class: 'slot-list' }, names.map((n) => h('li', {},
-      h('button', { class: 'btn', onclick: () => { state = deepMerge(defaultState(), all[n]); closeDialog(); show(current); autosave(); toast('Loaded "' + n + '".'); } }, '📂 ' + n),
-      h('button', { class: 'btn btn-x', 'aria-label': 'Delete ' + n, onclick: (e) => { delete all[n]; localStorage.setItem(STORE + ':slots', JSON.stringify(all)); e.target.closest('li').remove(); } }, '✕')))) : h('p', {}, 'No saved scenarios yet. Use 💾 Save first.'));
+      h('button', { class: 'btn', onclick: () => { closeDialog(); replaceState(deepMerge(defaultState(), all[n]), 'Loaded "' + n + '".'); } }, '📂 ' + n),
+      h('button', { class: 'btn btn-x', 'aria-label': 'Delete ' + n, onclick: (e) => { delete all[n]; localStorage.setItem(STORE + ':slots', JSON.stringify(all)); e.target.closest('li').remove(); } }, '✕')))) : h('p', {}, 'No saved scenarios yet. Use Save first.'));
   },
   reset() {
-    if (!confirm('Reset ALL inputs to the case PDF defaults and team assumptions?')) return;
-    state = defaultState(); show(current); autosave(); toast('Everything reset to PDF defaults.');
+    if (!confirm('Reset ALL inputs to the case PDF defaults and team assumptions? (You can undo this.)')) return;
+    replaceState(defaultState(), 'Everything reset to PDF defaults. Ctrl+Z to undo.');
   },
   share() {
     const enc = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
     const url = location.origin + location.pathname + '#s=' + enc;
-    navigator.clipboard?.writeText(url).then(() => toast('Share link copied to clipboard.'), () => openDialog('Share link', h('textarea', { class: 'inp share-txt', readonly: true }, url)));
-    if (!navigator.clipboard) openDialog('Share link', h('textarea', { class: 'inp share-txt', readonly: true }, url));
+    const fallback = () => openDialog('Share link', h('textarea', { class: 'inp share-txt', readonly: true }, url));
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Share link copied to clipboard.'), fallback); else fallback();
   },
   exportJson() { download('freshloop_inputs.json', JSON.stringify(state, null, 2), 'application/json'); },
   importJson() {
     const inp = h('input', { type: 'file', accept: 'application/json,.json' });
     inp.onchange = async () => {
-      try { const s = JSON.parse(await inp.files[0].text()); state = deepMerge(defaultState(), s); show(current); autosave(); toast('Inputs imported.'); } catch { toast('That file is not a valid FreshLoop JSON.'); }
+      try { const s = JSON.parse(await inp.files[0].text()); replaceState(deepMerge(defaultState(), s), 'Inputs imported.'); } catch { toast('That file is not a valid FreshLoop JSON.'); }
     };
     inp.click();
   },
@@ -156,6 +278,8 @@ const actions = {
     download('freshloop_summary.csv', lines.join('\n'), 'text/csv');
   },
   print() { window.print(); },
+  undo() { stepHistory(-1); },
+  redo() { stepHistory(1); },
 };
 
 // ---------------------------------------------------------------- dialogs
@@ -169,45 +293,126 @@ function openDialog(title, body) {
 }
 function closeDialog() { $('#modal')?.remove(); }
 
+// ---------------------------------------------------------------- command palette (Ctrl/⌘ + K)
+function paletteEntries() {
+  const out = [];
+  VIEWS.forEach((v) => out.push({ kind: 'Go to', label: v.title, icon: v.icon, run: () => show(v.id) }));
+  [['Save scenario', '💾', actions.save], ['Open saved scenario', '📂', actions.open], ['Copy share link', '🔗', actions.share], ['Export inputs JSON', '⬇', actions.exportJson],
+    ['Import inputs JSON', '⬆', actions.importJson], ['Export summary CSV', '📄', actions.exportSummary], ['Undo', '↶', actions.undo], ['Redo', '↷', actions.redo],
+    ['Pin current as reference', '📌', () => { show('dash'); ctx.pin(); }], ['Run Monte Carlo', '🎲', () => { show('risk'); ctx.runMC(); }], ['Print board report', '🖨', () => { show('report'); ctx.printReport(); }],
+    ['Reset everything to PDF defaults', '↺', actions.reset]].forEach(([l, i, f]) => out.push({ kind: 'Action', label: l, icon: i, run: f }));
+  Object.entries(THEMES).forEach(([k, l]) => out.push({ kind: 'Theme', label: l, icon: '🎨', run: () => applyTheme(k) }));
+  SCENARIOS.forEach((k) => out.push({ kind: 'Scenario', label: 'Make ' + SCENARIO_LABEL[k] + ' active', icon: '⚖', run: () => { state.active = k; show(current); } }));
+  const walk = (o, pre) => Object.entries(o).forEach(([k, v]) => {
+    const p = pre ? pre + '.' + k : k;
+    if (typeof v === 'number') out.push({ kind: 'Input', label: labelFor(p), icon: '✎', path: p, run: () => focusInput(p) });
+    else if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p);
+  });
+  walk({ case: state.case, glob: state.glob, scen: state.scen, em: state.em, service: state.service, gate: state.gate, risk: state.risk }, '');
+  return out;
+}
+function focusInput(path) {
+  show(tabFor(path));
+  requestAnimationFrame(() => {
+    const el = document.getElementById('f-' + path.replace(/\./g, '-'));
+    if (!el) { toast('That value is shown on the ' + tabFor(path) + ' tab.'); return; }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.focus({ preventScroll: true }); el.select?.();
+    const box = el.closest('.field') || el.closest('td') || el;
+    box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 1600);
+  });
+}
+function openPalette() {
+  closeDialog();
+  const all = paletteEntries();
+  let sel = 0, list = [];
+  const input = h('input', { class: 'inp pal-input', type: 'search', placeholder: 'Search tabs, actions and every input (try "returns", "discount", "dark")', 'aria-label': 'Search' });
+  const ul = h('ul', { class: 'pal-list', role: 'listbox' });
+  const render = () => {
+    const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    list = all.filter((e) => terms.every((t) => (e.label + ' ' + e.kind).toLowerCase().includes(t))).slice(0, 60);
+    sel = Math.min(sel, Math.max(0, list.length - 1));
+    ul.innerHTML = '';
+    list.forEach((e, i) => ul.append(h('li', { class: 'pal-item' + (i === sel ? ' sel' : ''), role: 'option', 'aria-selected': i === sel ? 'true' : 'false', onclick: () => { closeDialog(); e.run(); }, onmousemove: () => { if (sel !== i) { sel = i; render(); } } },
+      h('span', { class: 'pal-ic' }, e.icon), h('span', { class: 'pal-l' }, e.label), e.path ? h('span', { class: 'pal-v' }, String(+(+getPath(state, e.path)).toFixed(4))) : null, h('span', { class: 'pal-k' }, e.kind))));
+    if (!list.length) ul.append(h('li', { class: 'pal-empty' }, 'No matches.'));
+    ul.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+  };
+  input.addEventListener('input', () => { sel = 0; render(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { sel = Math.min(list.length - 1, sel + 1); render(); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); render(); e.preventDefault(); }
+    if (e.key === 'Enter' && list[sel]) { const it = list[sel]; closeDialog(); it.run(); }
+  });
+  const d = h('div', { class: 'modal-back pal-back', id: 'modal', onclick: (e) => { if (e.target.id === 'modal') closeDialog(); } },
+    h('div', { class: 'window modal palette', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search' },
+      h('div', { class: 'win-body' }, input, ul, h('div', { class: 'pal-foot' }, '↑↓ move · Enter open · Esc close'))));
+  document.body.append(d);
+  render();
+  input.focus();
+}
+
 // ---------------------------------------------------------------- shell
 function buildShell() {
   const app = $('#app');
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const kmod = isMac ? '⌘' : 'Ctrl+';
   const tools = [
+    ['↶', 'Undo', actions.undo, 'btn-undo', kmod + 'Z'], ['↷', 'Redo', actions.redo, 'btn-redo', isMac ? '⇧⌘Z' : 'Ctrl+Y'],
     ['💾', 'Save', actions.save], ['📂', 'Open', actions.open], ['🔗', 'Share', actions.share],
-    ['⬇', 'Export JSON', actions.exportJson], ['⬆', 'Import JSON', actions.importJson], ['📄', 'Summary CSV', actions.exportSummary],
-    ['🖨', 'Print', actions.print], ['↺', 'Reset to PDF', actions.reset],
+    ['⬇', 'Export', actions.exportJson, null, 'Export inputs as JSON'], ['⬆', 'Import', actions.importJson, null, 'Import inputs JSON'], ['📄', 'CSV', actions.exportSummary, null, 'Summary CSV'],
+    ['🖨', 'Print', actions.print], ['↺', 'Reset', actions.reset, null, 'Reset to PDF defaults'],
   ];
+  const themeSelect = () => h('select', { class: 'inp theme-select', 'aria-label': 'Theme', onchange: (e) => applyTheme(e.target.value) }, Object.entries(THEMES).map(([k, l]) => h('option', { value: k, selected: k === theme }, l)));
   app.append(
+    h('header', { class: 'menubar' },
+      h('span', { class: 'mb-app' }, h('span', { class: 'mb-logo', 'aria-hidden': 'true' }, '🥛'), h('b', {}, 'FreshLoop')),
+      h('span', { class: 'mb-view', id: 'mb-view' }),
+      h('button', { class: 'mb-search', onclick: openPalette, 'aria-label': 'Search' }, '🔍 Search ', h('kbd', {}, kmod + 'K')),
+      h('span', { class: 'mb-right' }, h('span', { class: 'mb-chip', id: 'mb-scen' }), themeSelect(), h('span', { class: 'mb-clock', id: 'mb-clock' }))),
     h('div', { class: 'desktop' },
       h('div', { class: 'window main-window' },
         h('div', { class: 'title-bar big' },
-          h('span', { class: 'title-text' }, h('span', { class: 'title-icon' }, '🥛'), 'FreshLoop Simulator 97 — Harvest Hearth Foods'),
+          h('span', { class: 'title-text' }, h('span', { class: 'title-icon' }, '🥛'), h('span', { id: 'app-title' }, 'FreshLoop — Harvest Hearth Foods')),
           h('span', { class: 'title-btns' }, h('button', { class: 'tb-btn', 'aria-label': 'Help', onclick: () => show('help') }, '?'))),
         h('div', { class: 'marquee', 'aria-hidden': 'true' }, h('span', {}, '★ CHAIN REACTION 2026 · ROUND 2 ★ Cut ₹90 cr wastage without losing the shelf ★ ₹18 cr budget · 30-month payback · 97% fill rate · −15% emissions intensity by FY29 ★ Every value is live: change it and watch the numbers move ★')),
-        h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'File actions' }, tools.map(([i, l, f]) => h('button', { class: 'btn tool', onclick: f, title: l }, h('span', { 'aria-hidden': 'true' }, i), h('span', { class: 'tool-l' }, l)))),
-        h('div', { class: 'tabs', role: 'tablist' }, VIEWS.map((v, i) => h('button', { class: 'tab', role: 'tab', 'data-id': v.id, title: `${v.title} (Alt+${i + 1})`, onclick: () => show(v.id) }, h('span', { 'aria-hidden': 'true' }, v.icon), ' ', v.title))),
+        h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'File actions' },
+          tools.map(([i, l, f, id, tip]) => h('button', { class: 'btn tool', onclick: f, title: tip ? l + ' (' + tip + ')' : l, id }, h('span', { class: 'tool-i', 'aria-hidden': 'true' }, i), h('span', { class: 'tool-l' }, l))),
+          h('button', { class: 'btn tool tool-search', onclick: openPalette, title: 'Search everything (' + kmod + 'K)' }, h('span', { class: 'tool-i', 'aria-hidden': 'true' }, '🔍'), h('span', { class: 'tool-l' }, 'Find')),
+          h('label', { class: 'theme-wrap' }, h('span', { class: 'tool-l' }, 'Theme '), themeSelect())),
+        h('div', { class: 'tabs', role: 'tablist' }, VIEWS.map((v, i) => h('button', { class: 'tab', role: 'tab', 'data-id': v.id, title: v.title + (i < 9 ? ` (Alt+${i + 1})` : ''), onclick: () => show(v.id) }, h('span', { 'aria-hidden': 'true' }, v.icon), ' ', v.title))),
         h('label', { class: 'tab-select-wrap' }, 'Go to: ', h('select', { id: 'tab-select', class: 'inp', onchange: (e) => show(e.target.value) }, VIEWS.map((v) => h('option', { value: v.id }, v.icon + ' ' + v.title)))),
         h('main', { id: 'view', class: 'view', tabindex: '-1' }),
         h('div', { class: 'status-bar' }, h('span', { id: 'status-l', class: 'sb-cell grow' }), h('span', { id: 'status-r', class: 'sb-cell' }), h('span', { class: 'sb-cell hide-sm', id: 'hits' }))),
-      h('p', { class: 'best-viewed' }, 'Best viewed at 800×600 or higher · Made with ♥ and 256 colours · Harvest Hearth Foods is a fictional company')),
-    h('div', { class: 'taskbar' },
+      h('p', { class: 'best-viewed' }, h('span', { class: 'retro-only' }, 'Best viewed at 800×600 or higher · Made with ♥ and 256 colours · '), 'Harvest Hearth Foods is a fictional company · Chain Reaction 2026')),
+    h('nav', { class: 'taskbar', 'aria-label': 'Sections' },
       h('button', { class: 'btn start', id: 'start-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: toggleStart }, h('span', { class: 'start-logo', 'aria-hidden': 'true' }, '◆'), h('b', {}, 'Start')),
       h('span', { class: 'task-btn', id: 'task-current' }),
+      h('span', { class: 'dock-items' }, VIEWS.map((v) => h('button', { class: 'dock-item', 'data-id': v.id, 'aria-label': v.title, onclick: () => show(v.id) }, h('span', { class: 'dock-ic', 'aria-hidden': 'true' }, v.icon), h('span', { class: 'dock-tip' }, v.title)))),
       h('span', { class: 'tray' }, h('span', { 'aria-hidden': 'true' }, '🔊'), h('span', { id: 'clock' }))),
     h('div', { class: 'start-menu window', id: 'start-menu', hidden: true },
       h('div', { class: 'sm-side' }, h('span', {}, 'FreshLoop', h('b', {}, '97'))),
       h('div', { class: 'sm-items' },
         VIEWS.map((v) => h('button', { class: 'sm-item', onclick: () => { toggleStart(); show(v.id); } }, h('span', { class: 'sm-ic' }, v.icon), v.title)),
         h('hr'),
+        h('button', { class: 'sm-item', onclick: () => { toggleStart(); applyTheme('glass'); } }, h('span', { class: 'sm-ic' }, '✨'), 'Switch to Glass theme'),
         h('button', { class: 'sm-item', onclick: () => { toggleStart(); actions.reset(); } }, h('span', { class: 'sm-ic' }, '↺'), 'Reset to PDF defaults'))),
   );
-  // visitor counter (per browser) for the authentic 90s feel
   const n = (+localStorage.getItem(STORE + ':hits') || 0) + 1;
   localStorage.setItem(STORE + ':hits', n);
   $('#hits').textContent = 'Visitor #' + String(n).padStart(6, '0');
-  const tick = () => { $('#clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+  const tick = () => {
+    const d = new Date();
+    $('#clock').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    $('#mb-clock').textContent = d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + '  ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
   tick(); setInterval(tick, 15000);
   document.addEventListener('keydown', (e) => {
+    const mod = e.metaKey || e.ctrlKey;
+    const inText = e.target.matches?.('.inp-text, textarea, .pal-input');
+    if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
+    if (mod && !inText && e.key.toLowerCase() === 'z') { e.preventDefault(); stepHistory(e.shiftKey ? 1 : -1); return; }
+    if (mod && !inText && e.key.toLowerCase() === 'y') { e.preventDefault(); stepHistory(1); return; }
     if (e.altKey && /^[1-9]$/.test(e.key)) { const v = VIEWS[+e.key - 1]; if (v) { e.preventDefault(); show(v.id); } }
     if (e.key === 'Escape') { closeDialog(); if (!$('#start-menu').hidden) toggleStart(); }
   });
@@ -219,6 +424,7 @@ function toggleStart() {
 }
 
 buildShell();
+applyTheme(theme, false);
 show(current);
 window.addEventListener('hashchange', () => {
   const id = location.hash.startsWith('#tab=') ? location.hash.slice(5) : null;

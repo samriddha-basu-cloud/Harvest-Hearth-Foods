@@ -96,6 +96,9 @@ export function defaultState() {
       volumeGrowth: 0.0, // dispatch volume growth to FY29
       logIntensityDrift: 0.0, // change in logistics intensity from QC mix (+ = worse)
     },
+    gate: { month: 9, keepShare: 1.0 }, // stage-gate simulator: on a failed gate, year-2 spend = recurring lines x keepShare
+    risk: { runs: 2000, seed: 42, rho: 0.5, vcLow: 0.60, vcHigh: 0.80, lagMax: 6, spendToCap: true },
+    goal: { metric: 'payback', target: 30, lever: 'mult', scen: 'Base' },
     service: { penaltyPct: 0.10, stockSavingPerPt: 1.0 }, // assumptions: penalty as % of shortfall value; waste avoided (sales value, Rs cr) per point of fill rate given up
     alt: {
       criteria: ['Financial benefit', 'Technical feasibility', 'Time to value', 'Operational simplicity', 'Stakeholder acceptance', 'Sustainability impact', 'Scalability'],
@@ -119,4 +122,44 @@ export function defaultState() {
       ],
     },
   };
+}
+
+// Human labels for every scalar input (used by the command palette and the change log)
+const L = {
+  'case.revenue': 'FY26 revenue', 'case.wastage': 'Annual wastage (Finance)', 'case.opsWastagePct': 'Wastage reported by Operations',
+  'case.shareReturns': 'Wastage share: returns', 'case.shareOverprod': 'Wastage share: overproduction', 'case.shareDC': 'Wastage share: DC expiry', 'case.shareTransit': 'Wastage share: transit',
+  'case.chGT': 'General trade revenue', 'case.chMT': 'Modern trade revenue', 'case.chQC': 'Quick commerce revenue', 'case.chHoReCa': 'HoReCa revenue',
+  'case.catCurdRev': 'Curd & buttermilk revenue', 'case.catCurdW': 'Curd & buttermilk wastage', 'case.catPaneerRev': 'Paneer & cheese revenue', 'case.catPaneerW': 'Paneer & cheese wastage',
+  'case.catRTCRev': 'Ready-to-cook revenue', 'case.catRTCW': 'Ready-to-cook wastage', 'case.catBakeryRev': 'Bakery revenue', 'case.catBakeryW': 'Bakery wastage',
+  'case.trips': 'Outbound trips per day', 'case.tplShare': 'Third-party fleet share', 'case.emptyReturn': 'Empty return trips', 'case.emLogistics': 'Logistics emissions', 'case.emPlant': 'Plant emissions',
+  'case.budgetCap': 'Investment ceiling', 'case.paybackLimit': 'Maximum payback', 'case.horizon': 'Implementation horizon', 'case.emTarget': 'Emissions-intensity target', 'case.fillReq': 'MT + QC fill-rate requirement',
+  'case.retailerData': 'Outlets with retailer data', 'case.paperDist': 'Paper-based distributors', 'case.loggers': 'Vehicles with loggers', 'case.evVans': 'EV vans in trial',
+  'case.forecastErr': 'Forecast error before pilot', 'case.pilotErr': 'Forecast error after pilot', 'case.overrideRate': 'Planner override rate', 'case.pilotKm': 'Route pilot km saving',
+  'glob.vc': 'Variable-cost share of wastage', 'glob.gs': 'Distributor freshness bonus', 'glob.logPct': 'Logistics spend % of revenue', 'glob.varShare': 'Km-variable share of logistics',
+  'glob.partnerShare': 'Fleet partner share of km savings', 'glob.tripRet': 'Trip-saving retention', 'glob.disc': 'Discount rate', 'glob.cov1': 'Wave 1 share of volume',
+  'glob.w1s': 'Wave 1 go-live', 'glob.w1f': 'Wave 1 full effect', 'glob.w2s': 'Wave 2 go-live', 'glob.w2f': 'Wave 2 full effect',
+  'glob.l1s': 'Logistics W1 go-live', 'glob.l1f': 'Logistics W1 full', 'glob.l2s': 'Logistics W2 go-live', 'glob.l2f': 'Logistics W2 full',
+  'glob.qw': 'Quick-win share of DC benefit', 'glob.qws': 'Quick-win start month', 'glob.months': 'Model horizon',
+  'em.realCurd': 'Curd realisation ₹/kg', 'em.realPaneer': 'Paneer realisation ₹/kg', 'em.realRTC': 'RTC realisation ₹/kg', 'em.realBakery': 'Bakery realisation ₹/kg',
+  'em.gridEF': 'Grid emission factor', 'em.dieselEF': 'Diesel emission factor', 'em.loadFactor': 'Emissions saved per trip removed', 'em.routeCoverage': 'Routing coverage',
+  'em.reefer': 'Cold-chain efficiency saving', 'em.plantVariable': 'Variable share of plant energy', 'em.evAdd': 'Extra EV vans', 'em.evKmDay': 'EV km per day',
+  'em.evDieselL': 'Diesel litres per van-day', 'em.evKwhKm': 'EV kWh per km', 'em.evLoss': 'EV charging loss factor', 'em.scope2Share': 'Scope 2 share of plant emissions',
+  'em.reShare': 'Renewable share of plant electricity', 'em.eeShare': 'Plant efficiency saving', 'em.volumeGrowth': 'Volume growth to FY29', 'em.logIntensityDrift': 'Logistics intensity drift',
+  'service.penaltyPct': 'Stock-out penalty %', 'service.stockSavingPerPt': 'Waste avoided per fill-rate point',
+  'gate.month': 'Stage-gate month', 'gate.keepShare': 'Recurring year-2 spend kept if gate fails',
+  'risk.runs': 'Monte Carlo runs', 'risk.seed': 'Random seed', 'risk.rho': 'Lever correlation', 'risk.vcLow': 'Variable-cost share low', 'risk.vcHigh': 'Variable-cost share high', 'risk.lagMax': 'Maximum delay',
+};
+const LEVER_L = { rR: 'returns reduction', rO: 'overproduction reduction', rD: 'DC expiry reduction', rT: 'transit reduction', km: 'km reduction', trip: 'trip reduction', lag: 'adoption delay', impl: '24-month spend', run: 'run cost' };
+export function labelFor(path) {
+  if (L[path]) return L[path];
+  const m = path.match(/^scen\.(\w+)\.(\w+)$/);
+  if (m) return `${SCENARIO_LABEL[m[1]]}: ${LEVER_L[m[2]] || m[2]}`;
+  const b = path.match(/^budget\.(\d+)\.(y1|y2)$/);
+  if (b) return `Budget line ${+b[1] + 1} (${b[2] === 'y1' ? 'M1–12' : 'M13–24'})`;
+  return path;
+}
+// Which tab owns an input path
+export function tabFor(path) {
+  const k = path.split('.')[0];
+  return { case: 'case', glob: 'asm', scen: 'asm', em: 'emis', service: 'waste', budget: 'budget', runCost: 'budget', alt: 'strat', pilot: 'strat', gate: 'risk', risk: 'risk', goal: 'risk' }[k] || 'dash';
 }
