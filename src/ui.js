@@ -1,4 +1,5 @@
 // Small DOM + formatting helpers shared by every view.
+import { icon } from './icons.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -40,12 +41,12 @@ export function setPath(obj, path, val) {
 }
 
 // ---------- window chrome
-export function win(title, { icon = '▣', cls = '', id, help } = {}, ...body) {
+export function win(title, { icon: ic = 'window', cls = '', id, help } = {}, ...body) {
   const helpBtn = help ? h('button', { class: 'tb-btn', title: 'What is this?', 'aria-label': 'Help', onclick: (e) => { const p = e.target.closest('.window').querySelector('.win-help'); p.hidden = !p.hidden; } }, '?') : null;
   return h('section', { class: 'window ' + cls, id },
     h('div', { class: 'title-bar' },
-      h('span', { class: 'title-text' }, h('span', { class: 'title-icon', 'aria-hidden': 'true' }, icon), title),
-      h('span', { class: 'title-btns' }, helpBtn, h('button', { class: 'tb-btn', 'aria-label': 'Minimise', title: 'Minimise', onclick: (e) => e.target.closest('.window').classList.toggle('min') }, '_'))),
+      h('span', { class: 'title-text' }, h('span', { class: 'title-icon' }, icon(ic, { size: 15 })), title),
+      h('span', { class: 'title-btns' }, helpBtn, h('button', { class: 'tb-btn', 'aria-label': 'Minimise', title: 'Minimise', onclick: (e) => e.target.closest('.window').classList.toggle('min') }, icon('minus', { size: 12 })))),
     help ? h('div', { class: 'win-help', hidden: true }, help) : null,
     h('div', { class: 'win-body' }, ...body));
 }
@@ -113,7 +114,7 @@ export function download(name, text, type = 'text/plain') {
 
 export function toast(msg) {
   const t = h('div', { class: 'toast window', role: 'status' },
-    h('div', { class: 'title-bar' }, h('span', { class: 'title-text' }, h('span', { class: 'title-icon' }, 'ⓘ'), 'FreshLoop says')),
+    h('div', { class: 'title-bar' }, h('span', { class: 'title-text' }, h('span', { class: 'title-icon' }, icon('info', { size: 15 })), 'FreshLoop')),
     h('div', { class: 'win-body' }, msg));
   document.body.append(t);
   setTimeout(() => t.remove(), 2600);

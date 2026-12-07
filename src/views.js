@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { h, win, field, table, lcd, setText, num, cr, pct, mo, int, getPath, setPath, badge, download } from './ui.js';
 import { chart, PAL, SC_COLOR, gridOpts, arcBorder } from './charts.js';
 import { SCENARIOS, SCENARIO_LABEL, labelFor, defaultState } from './defaults.js';
@@ -58,11 +59,11 @@ export const VIEWS = [];
 
 // ---------------------------------------------------------------- DASHBOARD
 VIEWS.push({
-  id: 'dash', title: 'Dashboard', icon: '🖥',
+  id: 'dash', title: 'Dashboard', icon: 'dashboard',
   build(ctx) {
     const s = ctx.state, a = s.active;
     return [
-      win('Board summary: FreshLoop investment case', { icon: '📊', help: 'Live results for the active scenario. Every number recalculates as you change any input on any tab. PDF case values are the defaults; anything marked ASSUMPTION is ours to challenge.' },
+      win('Board summary: FreshLoop investment case', { icon: 'chart', help: 'Live results for the active scenario. Every number recalculates as you change any input on any tab. PDF case values are the defaults; anything marked ASSUMPTION is ours to challenge.' },
         scenarioPicker(ctx),
         grid('lcd-grid',
           lcd('PAYBACK', 'k-pay', 'guardrail ≤ ' + s.case.paybackLimit + ' mo'),
@@ -74,19 +75,19 @@ VIEWS.push({
           lcd('WASTAGE CUT', 'k-wcut', ''),
           lcd('CO2 INTENSITY', 'k-em', 'vs FY26 baseline'))),
       grid('two',
-        win('Cumulative net cash: all scenarios (₹ cr)', { icon: '📈', help: 'Benefits minus every programme and run cost, month by month. Where a line crosses zero is the payback month. The dashed red line is the payback guardrail. Pin a reference to compare your edits against a saved version.' },
+        win('Cumulative net cash: all scenarios (₹ cr)', { icon: 'cash', help: 'Benefits minus every programme and run cost, month by month. Where a line crosses zero is the payback month. The dashed red line is the payback guardrail. Pin a reference to compare your edits against a saved version.' },
           canvasBox('c-dash-cum', 300, 'Cumulative cash chart'),
           h('div', { class: 'btn-row' },
-            h('button', { class: 'btn', onclick: () => ctx.pin() }, '📌 Pin current as reference'),
-            ctx.ref ? h('button', { class: 'btn', onclick: () => ctx.unpin() }, '✕ Unpin') : null,
+            h('button', { class: 'btn', onclick: () => ctx.pin() }, 'Pin current as reference'),
+            ctx.ref ? h('button', { class: 'btn', onclick: () => ctx.unpin() }, 'Unpin') : null,
             h('span', { class: 'muted', id: 'dash-ref' }))),
-        win('Guardrail check', { icon: '🚦' }, h('ul', { class: 'checks', id: 'dash-checks' }), h('div', { id: 'dash-warn', class: 'warn-box' }),
+        win('Guardrail check', { icon: 'flag' }, h('ul', { class: 'checks', id: 'dash-checks' }), h('div', { id: 'dash-warn', class: 'warn-box' }),
           h('div', { class: 'changes-line' }, h('span', { id: 'dash-changes' }), ' ', h('button', { class: 'btn btn-sm', onclick: () => ctx.go('report') }, 'View change log →')))),
       grid('two',
-        win('Quick tune: ' + SCENARIO_LABEL[a] + ' scenario', { icon: '🎛', help: 'The most powerful levers for the active scenario. The full set lives under Assumptions.' },
+        win('Quick tune: ' + SCENARIO_LABEL[a] + ' scenario', { icon: 'sliders', help: 'The most powerful levers for the active scenario. The full set lives under Assumptions.' },
           ...levers.map(([k, l, u, mn, mx]) => field(s, `scen.${a}.${k}`, { label: l, unit: u, min: mn, max: mx, slider: true }, ctx.onChange)),
           field(s, 'glob.vc', { label: 'Variable-cost share of wastage value', unit: 'pct', min: 40, max: 95, slider: true, note: 'Converts avoided waste (sales value) to cash saved.' }, ctx.onChange)),
-        win('Scenario comparison', { icon: '⚖' }, h('div', { id: 'dash-compare' }))),
+        win('Scenario comparison', { icon: 'scale' }, h('div', { id: 'dash-compare' }))),
     ];
   },
   update(ctx, R) {
@@ -116,7 +117,7 @@ VIEWS.push({
     const ul = document.getElementById('dash-checks'); ul.innerHTML = '';
     R.checks.forEach((c) => ul.append(h('li', {}, led(c.ok), h('b', {}, c.label), h('span', { class: 'muted' }, ' ' + c.detail))));
     const wb = document.getElementById('dash-warn'); wb.innerHTML = '';
-    if (R.warnings.length) wb.append(h('b', {}, '⚠ Input warnings'), h('ul', {}, R.warnings.map((w) => h('li', {}, w))));
+    if (R.warnings.length) wb.append(h('b', {}, 'Input warnings'), h('ul', {}, R.warnings.map((w) => h('li', {}, w))));
     const cmp = document.getElementById('dash-compare'); cmp.innerHTML = '';
     const rows = [
       ['24-month spend', (k) => cr(R.scen[k].s.impl, 2)],
@@ -132,7 +133,7 @@ VIEWS.push({
     ];
     const ref = ctx.ref;
     const refCol = ref ? [cr(ref.k.impl, 2), pct(ref.k.cut), cr(ref.k.rr), cr(ref.k.net), cr(ref.k.ben24), cr(ref.k.cum24), mo(ref.k.payback), cr(ref.k.npv), num(ref.k.roi, 2) + '×', ref.k.payback !== null && ref.k.payback <= lim ? 'YES' : 'NO'] : null;
-    cmp.append(table(['Metric', ...SCENARIOS.map((k) => SCENARIO_LABEL[k]), ...(ref ? ['📌 Reference'] : [])], rows.map(([l, f], i) => [l, ...SCENARIOS.map(f), ...(ref ? [refCol[i]] : [])]), { cls: 'tbl-num' }));
+    cmp.append(table(['Metric', ...SCENARIOS.map((k) => SCENARIO_LABEL[k]), ...(ref ? ['Reference'] : [])], rows.map(([l, f], i) => [l, ...SCENARIOS.map(f), ...(ref ? [refCol[i]] : [])]), { cls: 'tbl-num' }));
     if (ref) {
       const dPay = A.payback !== null && ref.k.payback !== null ? A.payback - ref.k.payback : null;
       setText('dash-ref', `${SCENARIO_LABEL[s.active]} vs reference: payback ${dPay === null ? 'n/a' : (dPay > 0 ? '+' : '') + num(dPay, 1) + ' mo'}, NPV ${(A.npv - ref.k.npv >= 0 ? '+' : '') + cr(A.npv - ref.k.npv)}`);
@@ -144,15 +145,15 @@ VIEWS.push({
 
 // ---------------------------------------------------------------- CASE DATA
 VIEWS.push({
-  id: 'case', title: 'Case Data', icon: '📁',
+  id: 'case', title: 'Case Data', icon: 'folder',
   build(ctx) {
     const s = ctx.state, f = (k, l, u, o = {}) => field(s, 'case.' + k, { label: l, unit: u, src: 'pdf', min: 0, max: 1e7, ...o }, ctx.onChange);
     return [
-      win('Case facts: Harvest Hearth Foods (from the PDF)', { icon: '📁', help: 'All values default to the case PDF. Change any of them to stress-test the plan; every tab recalculates.' },
+      win('Case facts: Harvest Hearth Foods (from the PDF)', { icon: 'folder', help: 'All values default to the case PDF. Change any of them to stress-test the plan; every tab recalculates.' },
         p('NCR-based fresh-food company: curd and buttermilk, paneer and cheese, ready-to-cook, bakery. Shelf life 5–45 days. Network: ', h('b', { id: 'case-net' }), '.'),
-        h('button', { class: 'btn', onclick: () => { ctx.resetSection('case'); } }, '↺ Reset case data to PDF')),
+        h('button', { class: 'btn', onclick: () => { ctx.resetSection('case'); } }, 'Reset case data to PDF')),
       grid('two',
-        win('Financials and wastage', { icon: '₹' },
+        win('Financials and wastage', { icon: 'wallet' },
           f('revenue', 'FY26 revenue', 'cr', { step: 10 }),
           f('wastage', 'Annual wastage (Finance basis)', 'cr', { step: 1 }),
           f('opsWastagePct', 'Wastage reported by Operations', 'pct', { max: 20 }),
@@ -162,31 +163,31 @@ VIEWS.push({
           f('shareDC', 'Ageing / expiry inside DCs', 'pct', { slider: true, max: 100 }),
           f('shareTransit', 'Transit damage / cold-chain breaches', 'pct', { slider: true, max: 100 }),
           h('div', { id: 'share-sum', class: 'calc-line' })),
-        win('Wastage by source (₹ cr)', { icon: '🍩' }, canvasBox('c-case-src', 300, 'Wastage by source'))),
+        win('Wastage by source (₹ cr)', { icon: 'pie' }, canvasBox('c-case-src', 300, 'Wastage by source'))),
       grid('two',
-        win('Category revenue and wastage (Exhibit 2)', { icon: '🧀' },
+        win('Category revenue and wastage (Exhibit 2)', { icon: 'package' },
           grid('pair', f('catCurdRev', 'Curd & buttermilk revenue', 'cr', { step: 1 }), f('catCurdW', 'Curd & buttermilk wastage', 'cr', { step: 0.5 })),
           grid('pair', f('catPaneerRev', 'Paneer & cheese revenue', 'cr', { step: 1 }), f('catPaneerW', 'Paneer & cheese wastage', 'cr', { step: 0.5 })),
           grid('pair', f('catRTCRev', 'Ready-to-cook revenue', 'cr', { step: 1 }), f('catRTCW', 'Ready-to-cook wastage', 'cr', { step: 0.5 })),
           grid('pair', f('catBakeryRev', 'Bakery revenue', 'cr', { step: 1 }), f('catBakeryW', 'Bakery wastage', 'cr', { step: 0.5 }))),
-        win('Wastage rate by category', { icon: '📊' }, canvasBox('c-case-cat', 300, 'Wastage rate by category'))),
+        win('Wastage rate by category', { icon: 'chart' }, canvasBox('c-case-cat', 300, 'Wastage rate by category'))),
       grid('two',
-        win('Channels (Exhibit 1)', { icon: '🛒' },
+        win('Channels (Exhibit 1)', { icon: 'layers' },
           f('chGT', 'General trade (credit, returns guarantee)', 'cr', { step: 1 }),
           f('chMT', 'Modern trade (97% fill rate, penalties)', 'cr', { step: 1 }),
           f('chQC', 'Quick commerce (daily, ~3× in 2 yrs)', 'cr', { step: 1 }),
           f('chHoReCa', 'Institutional / HoReCa (contract)', 'cr', { step: 1 }),
           f('fillReq', 'Required MT + QC fill rate', 'pct', { max: 100 })),
-        win('Revenue by channel', { icon: '🍕' }, canvasBox('c-case-ch', 280, 'Revenue by channel'))),
+        win('Revenue by channel', { icon: 'pie' }, canvasBox('c-case-ch', 280, 'Revenue by channel'))),
       grid('two',
-        win('Logistics and emissions (Exhibit 4)', { icon: '🚚' },
+        win('Logistics and emissions (Exhibit 4)', { icon: 'truck' },
           f('trips', 'Outbound trips per day', 'int', { step: 10 }),
           f('tplShare', 'Trips on third-party fleets', 'pct', { slider: true, max: 100 }),
           f('emptyReturn', 'Empty return trips', 'pct', { max: 100 }),
           f('emLogistics', 'Outbound logistics emissions (tCO₂e/yr)', 'int', { step: 500 }),
           f('emPlant', 'Plant emissions, Scope 1+2 (tCO₂e/yr)', 'int', { step: 500 }),
           f('evVans', 'Electric vans in NCR trial', 'int')),
-        win('Guardrails and data gaps', { icon: '🚧' },
+        win('Guardrails and data gaps', { icon: 'gate' },
           f('budgetCap', 'Investment ceiling (24 months, capex + opex)', 'cr', { step: 0.5 }),
           f('paybackLimit', 'Maximum payback', 'mo', { max: 60 }),
           f('emTarget', 'Emissions-intensity reduction target (FY29)', 'pct', { max: 50 }),
@@ -205,7 +206,7 @@ VIEWS.push({
     setText('case-net', `${c.plants} plants, ${c.dcs} DCs, ~${int(c.distributors)} distributors, ~${int(c.outlets)} outlets, ~${int(c.farmers)} farmers via ${c.vcc} collection centres`);
     const ss = R.shareSum;
     const el = document.getElementById('share-sum');
-    el.textContent = 'Shares add up to ' + pct(ss) + (Math.abs(ss - 1) > 0.001 ? ', which should be 100%' : ' ✓');
+    el.textContent = 'Shares add up to ' + pct(ss) + (Math.abs(ss - 1) > 0.001 ? ', which should be 100%' : ' (OK)');
     el.dataset.state = Math.abs(ss - 1) > 0.001 ? 'bad' : 'ok';
     const src = ['Returns', 'Overproduction', 'DC expiry', 'Transit'];
     const vals = [c.shareReturns, c.shareOverprod, c.shareDC, c.shareTransit].map((x) => x * c.wastage);
@@ -218,7 +219,7 @@ VIEWS.push({
 
 // ---------------------------------------------------------------- ASSUMPTIONS
 VIEWS.push({
-  id: 'asm', title: 'Assumptions', icon: '🎛',
+  id: 'asm', title: 'Assumptions', icon: 'sliders',
   build(ctx) {
     const s = ctx.state, g = (k, l, u, o = {}) => field(s, 'glob.' + k, { label: l, unit: u, ...o }, ctx.onChange);
     const sc = (k) => s.scen[k];
@@ -231,13 +232,13 @@ VIEWS.push({
     leverRows.push(['24-month spend (₹ cr)', ...SCENARIOS.map((x) => linkCell(x, 'impl', 'spend'))]);
     leverRows.push(['Run cost / yr after m24 (₹ cr)', ...SCENARIOS.map((x) => linkCell(x, 'run', 'run cost'))]);
     return [
-      win('Scenario levers (run-rate effect at full adoption)', { icon: '🎚', help: '"link" ties spend and run cost to the Budget tab. Untick it to type your own figure (the Conservative case assumes the full ceiling is spent).' },
+      win('Scenario levers (run-rate effect at full adoption)', { icon: 'sliders', help: '"link" ties spend and run cost to the Budget tab. Untick it to type your own figure (the Conservative case assumes the full ceiling is spent).' },
         table(['Lever', ...SCENARIOS.map((k) => SCENARIO_LABEL[k])], leverRows, { cls: 'tbl-inputs' }),
         h('div', { class: 'btn-row' },
-          h('button', { class: 'btn', onclick: () => ctx.resetSection('scen') }, '↺ Reset scenarios'),
+          h('button', { class: 'btn', onclick: () => ctx.resetSection('scen') }, 'Reset scenarios'),
           h('button', { class: 'btn', onclick: () => { s.scen.Base = { ...s.scen.Base, ...pick(s.scen[s.active]) }; ctx.rebuild(); } }, 'Copy active → Base'))),
       grid('two',
-        win('Cash conversion and gain-shares', { icon: '💱' },
+        win('Cash conversion and gain-shares', { icon: 'wallet' },
           g('vc', 'Variable-cost share of wastage value', 'pct', { slider: true, min: 40, max: 95, note: 'The ₹90 cr is treated as sales value. Product not made saves cost, not revenue.' }),
           g('gs', 'Distributor freshness bonus (share of returns saving)', 'pct', { slider: true, max: 60 }),
           g('logPct', 'Outbound logistics spend, % of revenue', 'pct', { slider: true, min: 1, max: 15, note: h('span', { id: 'asm-log' }) }),
@@ -246,7 +247,7 @@ VIEWS.push({
           g('tripRet', 'Company retention of trip-consolidation savings', 'pct', { slider: true, max: 100 }),
           g('disc', 'Discount rate (annual)', 'pct', { slider: true, max: 25 }),
           g('months', 'Model horizon', 'mo', { min: 36, max: 120, step: 12 })),
-        win('Rollout timing', { icon: '⏱', help: 'Benefits ramp linearly from go-live to full effect. Wave 1 (NCR) carries the coverage share; wave 2 the rest. DC-ageing quick win: FEFO day-labels in all DCs from the start month.' },
+        win('Rollout timing', { icon: 'clock', help: 'Benefits ramp linearly from go-live to full effect. Wave 1 (NCR) carries the coverage share; wave 2 the rest. DC-ageing quick win: FEFO day-labels in all DCs from the start month.' },
           g('cov1', 'Wave 1 (NCR) share of volume', 'pct', { slider: true, max: 100 }),
           grid('pair', g('w1s', 'Wave 1 go-live', 'mo', { max: 60 }), g('w1f', 'Wave 1 full effect', 'mo', { max: 60 })),
           grid('pair', g('w2s', 'Wave 2 go-live', 'mo', { max: 60 }), g('w2f', 'Wave 2 full effect', 'mo', { max: 60 })),
@@ -270,7 +271,7 @@ VIEWS.push({
       ['Logistics W2', g.l2s + lag, g.l2f + lag, PAL.maroon],
     ];
     G.innerHTML = '';
-    G.append(h('div', { class: 'g-head' }, h('span', {}, 'Months 1–24 (' + SCENARIO_LABEL[s.active] + ', delay ' + lag + ')'), h('span', { class: 'g-gate' }, '▼ month-9 gate')));
+    G.append(h('div', { class: 'g-head' }, h('span', {}, 'Months 1–24 (' + SCENARIO_LABEL[s.active] + ', delay ' + lag + ')'), h('span', { class: 'g-gate' }, 'Dashed line: month-9 gate')));
     bars.forEach(([l, a, b, c]) => {
       const left = ((Math.max(1, a) - 1) / M) * 100, width = Math.max(2, ((Math.min(M, b) - Math.max(1, a) + 1) / M) * 100);
       G.append(h('div', { class: 'g-row' }, h('span', { class: 'g-lab' }, l), h('span', { class: 'g-track' }, a <= M ? h('span', { class: 'g-bar', style: { left: left + '%', width: Math.min(width, 100 - left) + '%', background: c }, title: `m${a} → full m${b}` }) : h('span', { class: 'muted' }, ' after m24'), h('span', { class: 'g-gate-line', style: { left: (8 / M) * 100 + '%' } }))));
@@ -281,27 +282,27 @@ const pick = (o) => ({ rR: o.rR, rO: o.rO, rD: o.rD, rT: o.rT, km: o.km, trip: o
 
 // ---------------------------------------------------------------- BUDGET
 VIEWS.push({
-  id: 'budget', title: 'Budget', icon: '💾',
+  id: 'budget', title: 'Budget', icon: 'wallet',
   build(ctx) {
     const s = ctx.state;
     const rows = s.budget.map((b, i) => {
       const name = h('input', { class: 'inp inp-text', value: b.name, 'aria-label': 'Budget line name', oninput: (e) => { b.name = e.target.value; ctx.onChange('budget'); } });
       const nat = h('select', { class: 'inp', 'aria-label': 'Nature', onchange: (e) => { b.nature = e.target.value; ctx.onChange('budget'); } }, ['One-time', 'Recurring', 'Mixed', 'Reserve'].map((n) => h('option', { selected: b.nature === n }, n)));
       return [name, cellInput(s, `budget.${i}.y1`, 'num', ctx.onChange, { step: 0.05, label: 'Months 1-12' }), cellInput(s, `budget.${i}.y2`, 'num', ctx.onChange, { step: 0.05, label: 'Months 13-24' }), h('span', { id: 'bt-' + i, class: 'num-out' }), nat,
-        h('button', { class: 'btn btn-x', title: 'Delete line', 'aria-label': 'Delete line', onclick: () => { s.budget.splice(i, 1); ctx.rebuild(); } }, '✕')];
+        h('button', { class: 'btn btn-x', title: 'Delete line', 'aria-label': 'Delete line', onclick: () => { s.budget.splice(i, 1); ctx.rebuild(); } }, icon('x', { size: 14 }))];
     });
     const runRows = s.runCost.map((r, i) => [h('input', { class: 'inp inp-text', value: r.name, 'aria-label': 'Run cost name', oninput: (e) => { r.name = e.target.value; } }), cellInput(s, `runCost.${i}.v`, 'num', ctx.onChange, { step: 0.05 }),
-      h('button', { class: 'btn btn-x', 'aria-label': 'Delete', onclick: () => { s.runCost.splice(i, 1); ctx.rebuild(); } }, '✕')]);
+      h('button', { class: 'btn btn-x', 'aria-label': 'Delete', onclick: () => { s.runCost.splice(i, 1); ctx.rebuild(); } }, icon('x', { size: 14 }))]);
     return [
-      win('24-month investment allocation (₹ cr)', { icon: '💾', help: 'Edit, add or delete lines. Base and Optimistic spend are linked to this total unless you unlink them under Assumptions. All costs are planning assumptions pending vendor quotes.' },
+      win('24-month investment allocation (₹ cr)', { icon: 'wallet', help: 'Edit, add or delete lines. Base and Optimistic spend are linked to this total unless you unlink them under Assumptions. All costs are planning assumptions pending vendor quotes.' },
         h('div', { id: 'bud-status', class: 'status-strip' }),
         table(['Component', 'M1–12', 'M13–24', 'Total', 'Nature', ''], rows, { cls: 'tbl-inputs tbl-budget', foot: ['TOTAL', h('b', { id: 'bud-y1' }), h('b', { id: 'bud-y2' }), h('b', { id: 'bud-tot' }), h('span', { id: 'bud-res' }), ''] }),
         h('div', { class: 'btn-row' },
           h('button', { class: 'btn', onclick: () => { s.budget.push({ name: 'New line', y1: 0, y2: 0, nature: 'One-time' }); ctx.rebuild(); } }, '+ Add line'),
-          h('button', { class: 'btn', onclick: () => ctx.resetSection('budget') }, '↺ Reset budget'))),
+          h('button', { class: 'btn', onclick: () => ctx.resetSection('budget') }, 'Reset budget'))),
       grid('two',
-        win('Spend by nature', { icon: '🍩' }, canvasBox('c-bud-nat', 260, 'Spend by nature')),
-        win('Run cost per year after month 24 (₹ cr)', { icon: '🔁' },
+        win('Spend by nature', { icon: 'pie' }, canvasBox('c-bud-nat', 260, 'Spend by nature')),
+        win('Run cost per year after month 24 (₹ cr)', { icon: 'calendar' },
           table(['Item', '₹ cr / yr', ''], runRows, { cls: 'tbl-inputs', foot: ['TOTAL', h('b', { id: 'run-tot' }), ''] }),
           h('button', { class: 'btn', onclick: () => { s.runCost.push({ name: 'New item', v: 0 }); ctx.rebuild(); } }, '+ Add item'))),
     ];
@@ -321,16 +322,16 @@ VIEWS.push({
 
 // ---------------------------------------------------------------- CASH FLOW
 VIEWS.push({
-  id: 'cash', title: 'Cash Flow', icon: '💰',
+  id: 'cash', title: 'Cash Flow', icon: 'cash',
   build(ctx) {
     return [
-      win('Cash flow engine', { icon: '💰', help: 'Monthly benefit = run-rate × realisation ÷ 12. Payback = first month cumulative net cash ≥ 0, interpolated. NPV discounts monthly net cash at (1+r)^(m/12), no terminal value.' }, scenarioPicker(ctx)),
+      win('Cash flow engine', { icon: 'cash', help: 'Monthly benefit = run-rate × realisation ÷ 12. Payback = first month cumulative net cash ≥ 0, interpolated. NPV discounts monthly net cash at (1+r)^(m/12), no terminal value.' }, scenarioPicker(ctx)),
       grid('two',
-        win('From wastage to cash: run-rate bridge (₹ cr / yr)', { icon: '🌉' }, canvasBox('c-cash-bridge', narrow() ? 340 : 300, 'Benefit bridge')),
-        win('Monthly benefit vs cost (₹ cr)', { icon: '📊' }, canvasBox('c-cash-month', 300, 'Monthly benefit and cost'))),
-      win('Year-wise cash flow', { icon: '🗓' }, h('div', { id: 'cash-years' }),
-        h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => exportMonthly(ctx) }, '⬇ Export monthly CSV (all scenarios)'))),
-      win('Month-by-month detail', { icon: '🧾' }, h('details', {}, h('summary', {}, 'Show the monthly table'), h('div', { id: 'cash-months' }))),
+        win('From wastage to cash: run-rate bridge (₹ cr / yr)', { icon: 'bridge' }, canvasBox('c-cash-bridge', narrow() ? 340 : 300, 'Benefit bridge')),
+        win('Monthly benefit vs cost (₹ cr)', { icon: 'chart' }, canvasBox('c-cash-month', 300, 'Monthly benefit and cost'))),
+      win('Year-wise cash flow', { icon: 'calendar' }, h('div', { id: 'cash-years' }),
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => exportMonthly(ctx) }, 'Export monthly CSV (all scenarios)'))),
+      win('Month-by-month detail', { icon: 'list' }, h('details', {}, h('summary', {}, 'Show the monthly table'), h('div', { id: 'cash-months' }))),
     ];
   },
   update(ctx, R) {
@@ -381,13 +382,13 @@ function exportMonthly(ctx) {
 
 // ---------------------------------------------------------------- SENSITIVITY
 VIEWS.push({
-  id: 'sens', title: 'Sensitivity', icon: '🌪',
+  id: 'sens', title: 'Sensitivity', icon: 'activity',
   build() {
     return [
       grid('two',
-        win('What moves payback? (one change at a time vs Base)', { icon: '🌪', help: 'Each bar re-runs the full monthly model with one input changed. Bars past the dashed line breach the payback guardrail.' }, canvasBox('c-sens', 380, 'Sensitivity tornado')),
-        win('Break-even and reading', { icon: '🎯' }, h('div', { id: 'sens-be' }), h('div', { id: 'sens-tbl' }))),
-      win('Stress grid: payback (months) by lever performance × adoption delay', { icon: '🔥', help: 'Rows scale every wastage lever of the Base scenario; columns add delay to its rollout. Green = inside the guardrail, red = breach.' }, h('div', { id: 'sens-grid', class: 'heat-wrap' })),
+        win('What moves payback? (one change at a time vs Base)', { icon: 'activity', help: 'Each bar re-runs the full monthly model with one input changed. Bars past the dashed line breach the payback guardrail.' }, canvasBox('c-sens', 380, 'Sensitivity tornado')),
+        win('Break-even and reading', { icon: 'target' }, h('div', { id: 'sens-be' }), h('div', { id: 'sens-tbl' }))),
+      win('Stress grid: payback (months) by lever performance × adoption delay', { icon: 'grid', help: 'Rows scale every wastage lever of the Base scenario; columns add delay to its rollout. Green = inside the guardrail, red = breach.' }, h('div', { id: 'sens-grid', class: 'heat-wrap' })),
     ];
   },
   update(ctx, R) {
@@ -415,27 +416,27 @@ VIEWS.push({
 
 // ---------------------------------------------------------------- EMISSIONS
 VIEWS.push({
-  id: 'emis', title: 'Emissions', icon: '🌱',
+  id: 'emis', title: 'Emissions', icon: 'leaf',
   build(ctx) {
     const s = ctx.state, e = (k, l, u, o = {}) => field(s, 'em.' + k, { label: l, unit: u, ...o }, ctx.onChange);
     return [
-      win('Emissions intensity: tCO₂e per tonne dispatched (plants + outbound logistics)', { icon: '🌱', help: 'The case gives emissions but not dispatch tonnage, so tonnage is estimated from category revenue ÷ assumed realisation per kg. At constant volume, the % reduction needed does not depend on that estimate. Logistics levers use the ACTIVE scenario\'s km and trip assumptions.' },
+      win('Emissions intensity: tCO₂e per tonne dispatched (plants + outbound logistics)', { icon: 'leaf', help: 'The case gives emissions but not dispatch tonnage, so tonnage is estimated from category revenue ÷ assumed realisation per kg. At constant volume, the % reduction needed does not depend on that estimate. Logistics levers use the ACTIVE scenario\'s km and trip assumptions.' },
         scenarioPicker(ctx),
         grid('lcd-grid',
           lcd('BASELINE', 'e-i0', 'tCO₂e / t'), lcd('FY29 PROJECTED', 'e-i29', 'tCO₂e / t'), lcd('REDUCTION', 'e-red', ''), lcd('TONNES (EST.)', 'e-t', 'dispatched / yr'))),
       grid('two',
-        win('Intensity bridge, FY26 → FY29 (% points of baseline)', { icon: '🌉' }, canvasBox('c-em-bridge', narrow() ? 400 : 320, 'Emissions bridge'), h('div', { id: 'em-tbl' })),
-        win('Tonnage estimate (the case gives none)', { icon: '⚖' },
+        win('Intensity bridge, FY26 → FY29 (% points of baseline)', { icon: 'bridge' }, canvasBox('c-em-bridge', narrow() ? 400 : 320, 'Emissions bridge'), h('div', { id: 'em-tbl' })),
+        win('Tonnage estimate (the case gives none)', { icon: 'scale' },
           e('realCurd', 'Curd & buttermilk realisation (₹/kg)', 'num', { min: 10, max: 500, step: 1 }),
           e('realPaneer', 'Paneer & cheese realisation (₹/kg)', 'num', { min: 50, max: 1000, step: 5 }),
           e('realRTC', 'Ready-to-cook realisation (₹/kg)', 'num', { min: 50, max: 1000, step: 5 }),
           e('realBakery', 'Bakery realisation (₹/kg)', 'num', { min: 20, max: 500, step: 1 }),
           h('div', { id: 'em-tons' }))),
       grid('three',
-        win('Emission factors', { icon: '🏭' },
+        win('Emission factors', { icon: 'factory' },
           e('gridEF', 'Grid electricity (tCO₂/MWh)', 'num', { src: 'ext', step: 0.001, max: 2, note: 'CEA CO₂ Baseline Database v20, FY2023-24' }),
           e('dieselEF', 'Diesel (kgCO₂e / litre)', 'num', { src: 'ext', step: 0.01, max: 5, note: 'DESNZ 2026, 100% mineral, tank-to-wheel' })),
-        win('FreshLoop logistics levers', { icon: '🚚' },
+        win('FreshLoop logistics levers', { icon: 'truck' },
           e('loadFactor', 'Emissions saved per trip removed', 'pct', { max: 100, note: 'Fewer trips, but remaining trucks carry more' }),
           e('routeCoverage', 'Network covered by routing', 'pct', { max: 100 }),
           e('reefer', 'Cold-chain efficiency saving', 'pct', { max: 10, step: 0.1 }),
@@ -444,7 +445,7 @@ VIEWS.push({
           e('evKmDay', 'EV km per day', 'num', { max: 300, step: 5 }),
           e('evDieselL', 'Diesel van litres per day (replaced)', 'num', { max: 50, step: 0.25 }),
           e('evKwhKm', 'EV kWh per km (with reefer)', 'num', { max: 1, step: 0.01 })),
-        win('Plant energy and growth', { icon: '☀' },
+        win('Plant energy and growth', { icon: 'sun' },
           e('scope2Share', 'Scope 2 share of plant emissions', 'pct', { slider: true, max: 100 }),
           e('reShare', 'Renewable share of plant electricity (PPA)', 'pct', { slider: true, max: 100 }),
           e('eeShare', 'Plant energy-efficiency saving', 'pct', { slider: true, max: 30 }),
@@ -477,15 +478,15 @@ VIEWS.push({
 
 // ---------------------------------------------------------------- WASTAGE & SERVICE
 VIEWS.push({
-  id: 'waste', title: 'Wastage & Service', icon: '🧀',
+  id: 'waste', title: 'Wastage & Service', icon: 'package',
   build(ctx) {
     const s = ctx.state;
     return [
-      win('Wastage bridge: today → run-rate (₹ cr / yr, sales value)', { icon: '🧀' }, scenarioPicker(ctx), canvasBox('c-w-bridge', 300, 'Wastage bridge')),
+      win('Wastage bridge: today → run-rate (₹ cr / yr, sales value)', { icon: 'package' }, scenarioPicker(ctx), canvasBox('c-w-bridge', 300, 'Wastage bridge')),
       grid('two',
-        win('Finance 7.8% vs Operations 5.9%: reconciliation', { icon: '🧮', help: 'Distributor returns are settled later through credit notes, so the Operations figure misses part of them at period close. The model uses the Finance figure because payback is judged on the P&L.' },
+        win('Finance 7.8% vs Operations 5.9%: reconciliation', { icon: 'table', help: 'Distributor returns are settled later through credit notes, so the Operations figure misses part of them at period close. The model uses the Finance figure because payback is judged on the P&L.' },
           h('div', { id: 'w-recon' })),
-        win('Is the 97% fill rate worth trading? (per 1 point of miss)', { icon: '🛒', help: 'MT + QC revenue × 1% = sales at risk per point. Lost contribution = sales × (1 − variable-cost share). Penalty terms are not in the case: a labelled assumption.' },
+        win('Is the 97% fill rate worth trading? (per 1 point of miss)', { icon: 'layers', help: 'MT + QC revenue × 1% = sales at risk per point. Lost contribution = sales × (1 − variable-cost share). Penalty terms are not in the case: a labelled assumption.' },
           field(s, 'service.penaltyPct', { label: 'Stock-out penalty, % of shortfall value', unit: 'pct', max: 50, slider: true }, ctx.onChange),
           field(s, 'service.stockSavingPerPt', { label: 'Waste avoided per point given up (₹ cr, sales value)', unit: 'cr', max: 20, step: 0.1, slider: true }, ctx.onChange),
           h('div', { id: 'w-svc' }))),
@@ -515,7 +516,7 @@ VIEWS.push({
       { _cls: 'bold', cells: ['Cash cost of the miss', cr(sv.cost, 2)] },
       { _cls: 'bold', cells: ['Cash saved from less stock', cr(sv.saving, 2)] },
     ], { cls: 'tbl-num' }),
-    h('div', { class: 'verdict ' + (sv.worthIt ? 'v-bad' : 'v-ok') }, sv.worthIt ? '⚠ Under these inputs, trading fill rate saves money. Revisit the hard constraint with Sales.' : '✓ Keep 97% as a hard constraint: a miss costs more than the stock it saves. Cut stock in general trade, where the returns are.'));
+    h('div', { class: 'verdict ' + (sv.worthIt ? 'v-bad' : 'v-ok') }, sv.worthIt ? 'Under these inputs, trading fill rate saves money. Revisit the hard constraint with Sales.' : 'Keep 97% as a hard constraint: a miss costs more than the stock it saves. Cut stock in general trade, where the returns are.'));
   },
 });
 
@@ -539,11 +540,11 @@ function matrixUpdate(ctx, key, scores) {
   setText(key + '-verdict', 'Winner: ' + m.options[best] + (wsum !== 100 ? ' (weights add to ' + wsum + '%; scores are normalised)' : ''));
 }
 VIEWS.push({
-  id: 'strat', title: 'Strategy', icon: '♟',
+  id: 'strat', title: 'Strategy', icon: 'compass',
   build(ctx) {
     return [
       grid('two',
-        win('Choices: one primary, one supporting area', { icon: '♟' },
+        win('Choices: one primary, one supporting area', { icon: 'compass' },
           h('div', { class: 'choice c-primary' }, h('b', {}, 'PRIMARY · Area 1: Intelligent Demand & Inventory Management'), p('Shelf-life-aware orders, production and allocation, plus Returns Guarantee 2.0. Attacks returns + overproduction + DC expiry: ', h('b', { id: 'st-pool' }), ' of wastage.')),
           h('div', { class: 'choice c-support' }, h('b', {}, 'SUPPORTING · Area 2: Low-Carbon Logistics & Transportation'), p('Load consolidation, routing with locked delivery windows, cold-chain alerts. Transit wastage plus ', h('b', { id: 'st-emis' }), ' of emissions.')),
           h('div', { class: 'sub-h' }, 'Deliberately NOT in the first 24 months'),
@@ -553,12 +554,12 @@ VIEWS.push({
             h('li', {}, h('b', {}, '5 Climate-resilient network: '), 'heat handled through weather features and alerts, not network redesign'),
             h('li', {}, h('b', {}, '6 Performance platform: '), 'only the MRV needed for proof'),
             h('li', {}, h('b', {}, 'EV fleet scale-out: '), 'untested in summer heat or outside NCR'))),
-        win('Why forecasts alone failed', { icon: '🔍' },
+        win('Why forecasts alone failed', { icon: 'search' },
           p('Jaipur pilot: forecast error ', h('b', { id: 'st-err' }), ', yet wastage barely moved. Planners overrode ', h('b', { id: 'st-ovr' }), ' of a black box, and no distributor order quantity changed.'),
           p('With a full returns guarantee, over-ordering costs a retailer nothing, so a better forecast does not change the order. ', h('b', {}, 'Partial-credit returns'), ' coordinate the channel better than full credit (Pasternack, 1985, Marketing Science 4(2)).'),
           p('Ghaziabad route pilot: ', h('b', { id: 'st-km' }), ' fewer km, but per-trip pay meant partners lost income. The fix is a new tariff, not a better solver.'))),
-      matrixWin(ctx, 'alt', 'Strategic alternatives: weighted scoring (1–5)', '🏆', 'Change weights or scores; the ranking updates live.'),
-      matrixWin(ctx, 'pilot', 'Pilot region selection (1–5)', '📍', 'Scores are team judgements from case evidence. The regional wastage split is not in the case; the 90-day diagnostic validates it.'),
+      matrixWin(ctx, 'alt', 'Strategic alternatives: weighted scoring (1–5)', 'trophy', 'Change weights or scores; the ranking updates live.'),
+      matrixWin(ctx, 'pilot', 'Pilot region selection (1–5)', 'map', 'Scores are team judgements from case evidence. The regional wastage split is not in the case; the 90-day diagnostic validates it.'),
     ];
   },
   update(ctx, R) {
@@ -572,7 +573,7 @@ VIEWS.push({
 
 // ---------------------------------------------------------------- AI & PEOPLE
 VIEWS.push({
-  id: 'ai', title: 'AI & People', icon: '🤖',
+  id: 'ai', title: 'AI & People', icon: 'cpu',
   build() {
     const stages = [
       ['DATA', 'Distributor app, ERP, MT/QC portals (18% of outlets), FEFO scans, GPS, loggers, IMD weather, festival and promo calendars', 'Confidence score 0–1 per node'],
@@ -583,14 +584,14 @@ VIEWS.push({
       ['EXECUTE', 'Distributor app · ERP · WMS · TMS', 'Proposed integration points'],
     ];
     return [
-      win('FreshLoop decision loop', { icon: '🤖', help: 'A decision loop, not a dashboard: predictions feed optimisers, people approve by exception, and every override feeds retraining.' },
+      win('FreshLoop decision loop', { icon: 'cpu', help: 'A decision loop, not a dashboard: predictions feed optimisers, people approve by exception, and every override feeds retraining.' },
         h('div', { class: 'flow' }, stages.map(([t, a, b], i) => h('div', { class: 'flow-step' + (i === 1 || i === 2 ? ' dark' : '') }, h('div', { class: 'fs-t' }, t), h('div', {}, a), h('div', { class: 'fs-b' }, b)))),
-        h('div', { class: 'flow-back' }, '↺ FEEDBACK: override reasons, forecast value-add vs planner, sell-through and returns actuals → monthly retraining under a model-risk board'),
+        h('div', { class: 'flow-back' }, 'Feedback loop: override reasons, forecast value-add vs planner, sell-through and returns actuals → monthly retraining under a model-risk board'),
         grid('three',
           h('div', { class: 'note-card' }, h('b', {}, 'When data is thin'), p('Confidence < 0.5: rules-based min–max with a shelf-life cap and a wider range; the planner decides. Never auto-executed.')),
           h('div', { class: 'note-card' }, h('b', {}, 'Why AI, not rules'), p('~600k SKU × distributor order decisions a day with non-linear drivers. Rules stay where they work: FEFO, returns caps, donation SOP.')),
           h('div', { class: 'note-card' }, h('b', {}, 'Where GenAI fits'), p('Only to phrase explanations and answer “why?” from the decision log (RAG). Numbers come from optimisation, never from an LLM.')))),
-      win('Models', { icon: '🧠' }, table(['Model', 'Type', 'Output', 'Why this choice', 'Human point'], [
+      win('Models', { icon: 'layers' }, table(['Model', 'Type', 'Output', 'Why this choice', 'Human point'], [
         ['M1 LightGBM quantile', 'Predictive', 'P10/P50/P90 demand', 'Sparse, mixed features; SHAP-explainable; TFT deferred', 'Planner sets new-SKU launch curves'],
         ['M2 Sell-through / returns estimator', 'Predictive', 'Sell-through for unseen outlets', 'Learns from the 18% panel', 'Low confidence → rules fallback'],
         ['M3 Shelf-life-aware order optimiser', 'Prescriptive', 'Suggested order', 'Newsvendor Cu/(Cu+Co) with expiry cost + MILP', 'Edit with reason code'],
@@ -599,14 +600,14 @@ VIEWS.push({
         ['GenAI explainer', 'Generative', 'Plain-language “why”', 'Builds trust; never sets numbers', 'Read-only'],
       ])),
       grid('two',
-        win('Decision rights', { icon: '🔑' }, table(['Decision', 'Automated', 'Recommended', 'Needs approval'], [
+        win('Decision rights', { icon: 'key' }, table(['Decision', 'Automated', 'Recommended', 'Needs approval'], [
           ['Suggested order', 'Confidence ≥ 0.8 and within ±10%', 'Rest, ranked by ₹ at risk', '—'],
           ['Production plan', '—', 'Daily plan with range', '> 15% change'],
           ['MT/QC allocation', '—', 'Freshness-tiered', 'Any cut below 97% fill'],
           ['Near-expiry stock', 'Rules at 70% of life used', 'DC transfers', 'Write-off > ₹1 lakh'],
           ['Routes and loads', 'Load building in windows', 'Route changes', 'New delivery windows'],
         ], { cls: 'tbl-small' })),
-        win('Stakeholders: why they will change', { icon: '🤝' }, table(['Who', 'What changes', 'Incentive / KPI'], [
+        win('Stakeholders: why they will change', { icon: 'users' }, table(['Who', 'What changes', 'Incentive / KPI'], [
           ['Distributors', 'Returns Guarantee 2.0: 100% credit up to suggested order +10%, 50% above', 'Freshness bonus; 7-day credit; return rate'],
           ['Planners', 'Exception review with drivers and ranges', 'Forecast value-add; overrides < 20%'],
           ['Sales', 'Targets on sell-through and availability', '30% of variable pay on sell-through minus returns'],
@@ -622,15 +623,15 @@ VIEWS.push({
 
 // ---------------------------------------------------------------- ROADMAP
 VIEWS.push({
-  id: 'road', title: 'Roadmap & Risk', icon: '🗺',
+  id: 'road', title: 'Roadmap & Risk', icon: 'map',
   build() {
     return [
-      win('Focused rollout with stop-loss gates', { icon: '🗺', help: 'Phase budgets come live from the Budget tab: 0–90 days = 3/12 of months 1–12 spend; months 4–12 = 9/12; months 13–24 = all of year-2 spend.' },
+      win('Focused rollout with stop-loss gates', { icon: 'map', help: 'Phase budgets come live from the Budget tab: 0–90 days = 3/12 of months 1–12 spend; months 4–12 = 9/12; months 13–24 = all of year-2 spend.' },
         h('div', { class: 'phases' },
           h('div', { class: 'phase' }, h('div', { class: 'ph-h' }, '0–90 DAYS · ', h('span', { id: 'ph1' })), h('b', {}, 'Diagnose and shadow'), h('ul', {}, h('li', {}, 'Data audit and confidence scores; single wastage ledger agreed with Finance'), h('li', {}, 'Pilot region confirmed (see Strategy tab)'), h('li', {}, 'Minimum viable model in shadow mode'), h('li', {}, 'Distributor council co-designs Returns Guarantee 2.0'), h('li', {}, 'Quick win: FEFO day-labels in all 9 DCs')), h('div', { class: 'gate' }, 'Gate: baseline signed off')),
           h('div', { class: 'phase dark' }, h('div', { class: 'ph-h' }, 'MONTHS 4–12 · ', h('span', { id: 'ph2' })), h('b', {}, 'NCR wave live'), h('ul', {}, h('li', {}, 'Suggested orders live; treatment vs control distributors'), h('li', {}, 'New fleet tariff and loggers on NCR lanes'), h('li', {}, 'Planner exception workflow; sales incentive switch'), h('li', {}, 'Batch QR and FEFO scanning in NCR DCs')), h('div', { class: 'gate' }, 'Month-9 gate: returns −15% vs control, overrides < 25%, fill ≥ 97%')),
           h('div', { class: 'phase' }, h('div', { class: 'ph-h' }, 'MONTHS 13–24 · ', h('span', { id: 'ph3' })), h('b', {}, 'Scale and embed'), h('ul', {}, h('li', {}, 'Jaipur and Ludhiana live by month 20'), h('li', {}, 'Routing and consolidation network-wide by month 21'), h('li', {}, 'Model ownership moves to the internal team'), h('li', {}, 'Audited wastage and emissions MRV; BAU handover')), h('div', { class: 'gate' }, 'Month-18 gate: run-rate ≥ 75% of base')))),
-      win('Risk register', { icon: '⚠' }, table(['Risk', 'L', 'I', 'Mitigation', 'Trigger → fallback'], [
+      win('Risk register', { icon: 'alert' }, table(['Risk', 'L', 'I', 'Mitigation', 'Trigger → fallback'], [
         ['Distributors reject the returns reform', 'M', 'H', 'Opt-in, no-worse-off rule, council, bonus', 'Acceptance < 50% → keep full credit, suggested orders only'],
         ['Planner overrides stay high', 'M', 'H', 'Explanations, exception queue, value-add scoring', 'Overrides > 35% at m9 → consensus mode, retrain'],
         ['Fleet partners resist the tariff', 'M', 'M', 'Earnings floor, gain-share, QC volume', '< 50% sign-up → own fleet only'],
@@ -651,24 +652,24 @@ VIEWS.push({
 
 // ---------------------------------------------------------------- HELP
 VIEWS.push({
-  id: 'help', title: 'Help', icon: '❓',
+  id: 'help', title: 'Help', icon: 'help',
   build() {
     return [
       grid('two',
-        win('How to use FreshLoop Simulator 97', { icon: '❓' },
+        win('How to use FreshLoop', { icon: 'help' },
           h('ol', {},
             h('li', {}, 'Every input starts at the case PDF value (', badge('pdf'), ') or a labelled team assumption (', badge('asm'), '). External factors are marked ', badge('ext'), '.'),
             h('li', {}, 'Change anything: numbers, sliders, budget lines, matrix scores. Every tab recalculates instantly.'),
             h('li', {}, 'Pick the active scenario on the Dashboard, Cash Flow, Emissions or Wastage tabs.'),
-            h('li', {}, 'Use the toolbar: 💾 Save keeps your setup in this browser; 🔗 Share copies a link with your inputs; ⬇ Export / ⬆ Import JSON; ↺ Reset returns everything to the PDF defaults.'),
-            h('li', {}, 'Shortcuts: Alt+1 … Alt+9 switch tabs.'))),
-        win('Method notes', { icon: '📐' },
+            h('li', {}, 'Use the toolbar: Save keeps your setup in this browser; Share copies a link with your inputs; Export and Import move inputs as JSON; Reset returns everything to the PDF defaults (and can be undone).'),
+            h('li', {}, 'Shortcuts: Ctrl/Cmd+K search, Ctrl/Cmd+Z undo, Ctrl+Y redo, Alt+1 … Alt+9 switch tabs.'))),
+        win('Method notes', { icon: 'ruler' },
           h('ul', {},
             h('li', {}, 'The ₹90 cr wastage is treated as sales value; avoided waste is converted to cash at the variable-cost share. Revenue is never counted as profit.'),
             h('li', {}, 'Payback = first month cumulative net cash ≥ 0 (interpolated). NPV = Σ net / (1+r)^(m/12), no terminal value. ROI = horizon net cash ÷ 24-month spend.'),
             h('li', {}, 'Excluded upside: stock-out penalties avoided, paid backhaul, sustainability-linked loan step-down, carrying cost, better salvage.'),
             h('li', {}, 'At default inputs, results match the companion Excel model to the second decimal.')))),
-      win('Sources', { icon: '📚' }, h('ul', {},
+      win('Sources', { icon: 'book' }, h('ul', {},
         h('li', {}, 'Chain Reaction 2026 Round 2 case brief: Harvest Hearth Foods (fictional company; illustrative figures).'),
         h('li', {}, 'CEA, CO₂ Baseline Database for the Indian Power Sector v20: weighted average 0.727 tCO₂/MWh (FY2023-24).'),
         h('li', {}, 'UK DESNZ Greenhouse Gas Conversion Factors 2026: diesel, 100% mineral, 2.66 kgCO₂e/L (TTW).'),
@@ -690,12 +691,12 @@ function selectEl(state, path, options, onChange, label) {
     Object.entries(options).map(([k, l]) => h('option', { value: k, selected: k === cur }, l)));
 }
 VIEWS.push({
-  id: 'risk', title: 'Risk Lab', icon: '🎲',
+  id: 'risk', title: 'Risk Lab', icon: 'shuffle',
   build(ctx) {
     const s = ctx.state, f = (k, l, u, o = {}) => field(s, 'risk.' + k, { label: l, unit: u, src: 'set', ...o }, ctx.onChange);
     return [
       grid('two',
-        win('Goal seek: what has to be true?', { icon: '🎯', help: 'Pick a target and one lever. The solver re-runs the full monthly model to find the value of that lever that just hits the target, holding everything else constant.' },
+        win('Goal seek: what has to be true?', { icon: 'target', help: 'Pick a target and one lever. The solver re-runs the full monthly model to find the value of that lever that just hits the target, holding everything else constant.' },
           h('div', { class: 'goal-row' },
             h('label', {}, 'Scenario ', selectEl(s, 'goal.scen', Object.fromEntries(SCENARIOS.map((k) => [k, SCENARIO_LABEL[k]])), ctx.onChange, 'Goal scenario')),
             h('label', {}, 'Target ', selectEl(s, 'goal.metric', METRICS, ctx.onChange, 'Goal metric')),
@@ -703,16 +704,16 @@ VIEWS.push({
           h('div', { class: 'goal-row' }, h('label', {}, 'by changing ', selectEl(s, 'goal.lever', Object.fromEntries(Object.entries(GOAL_LEVERS).map(([k, v]) => [k, v.label])), ctx.onChange, 'Goal lever'))),
           h('div', { id: 'goal-out', class: 'goal-out' }),
           h('div', { class: 'btn-row' }, h('button', { class: 'btn btn-primary', id: 'goal-apply', onclick: () => ctx.applyGoal() }, 'Apply this value to the scenario'))),
-        win('Stage-gate simulator: what if the month-9 gate fails?', { icon: '🚧', help: 'Gate passes: the plan as modelled. Gate fails: wave 2 never launches, year-2 spend falls to the recurring lines × the share kept, and only wave-1 benefits continue. This is the CFO\'s downside protection.' },
+        win('Stage-gate simulator: what if the month-9 gate fails?', { icon: 'gate', help: 'Gate passes: the plan as modelled. Gate fails: wave 2 never launches, year-2 spend falls to the recurring lines × the share kept, and only wave-1 benefits continue. This is the CFO\'s downside protection.' },
           field(s, 'gate.keepShare', { label: 'Recurring year-2 spend kept if the gate fails', unit: 'pct', max: 100, slider: true }, ctx.onChange),
           h('div', { id: 'gate-out' }), canvasBox('c-gate', 220, 'Gate pass vs fail'))),
-      win('Monte Carlo: how likely is the payback guardrail?', { icon: '🎲', help: 'Each run draws every wastage and logistics lever from a triangular distribution (Conservative = low, Base = most likely, Optimistic = high), plus delay, overspend and the variable-cost share. Correlation makes good and bad outcomes cluster, as they do in real programmes.' },
+      win('Monte Carlo: how likely is the payback guardrail?', { icon: 'shuffle', help: 'Each run draws every wastage and logistics lever from a triangular distribution (Conservative = low, Base = most likely, Optimistic = high), plus delay, overspend and the variable-cost share. Correlation makes good and bad outcomes cluster, as they do in real programmes.' },
         grid('three',
           h('div', {}, f('runs', 'Number of runs', 'int', { min: 100, max: 20000, step: 100 }), f('seed', 'Random seed', 'int', { min: 1, max: 99999 })),
           h('div', {}, f('rho', 'Correlation between levers (0–0.99)', 'num', { min: 0, max: 0.99, step: 0.05, slider: true }), f('lagMax', 'Worst-case delay', 'mo', { max: 24 })),
           h('div', {}, f('vcLow', 'Variable-cost share: low', 'pct', { min: 30, max: 100 }), f('vcHigh', 'Variable-cost share: high', 'pct', { min: 30, max: 100 }),
             h('label', { class: 'mini' }, h('input', { type: 'checkbox', checked: s.risk.spendToCap, onchange: (e) => { s.risk.spendToCap = e.target.checked; ctx.onChange('risk'); } }), ' Allow overspend up to the ₹ ceiling'))),
-        h('div', { class: 'btn-row' }, h('button', { class: 'btn btn-primary', onclick: () => ctx.runMC() }, '▶ Run simulation'), h('span', { id: 'mc-stale', class: 'muted' })),
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn btn-primary', onclick: () => ctx.runMC() }, 'Run simulation'), h('span', { id: 'mc-stale', class: 'muted' })),
         h('div', { id: 'mc-out' }),
         grid('two', canvasBox('c-mc-pay', 240, 'Payback distribution'), canvasBox('c-mc-npv', 240, 'NPV distribution'))),
     ];
@@ -722,7 +723,7 @@ VIEWS.push({
     const res = goalSeek(s, { scen: g.scen, lever: g.lever, metric: g.metric, target: +g.target });
     ctx.goalResult = res;
     const go = document.getElementById('goal-out'); go.innerHTML = '';
-    if (!res.ok) { go.append(h('div', { class: 'verdict v-bad' }, '✕ ' + res.reason)); document.getElementById('goal-apply').disabled = true; }
+    if (!res.ok) { go.append(h('div', { class: 'verdict v-bad' }, res.reason)); document.getElementById('goal-apply').disabled = true; }
     else {
       document.getElementById('goal-apply').disabled = false;
       const verb = g.metric === 'payback' ? (res.direction > 0 ? 'at most' : 'at least') : 'exactly';
@@ -749,7 +750,7 @@ VIEWS.push({
     const stale = document.getElementById('mc-stale');
     const out = document.getElementById('mc-out'); out.innerHTML = '';
     if (!mc) { stale.textContent = 'Not run yet.'; return; }
-    stale.textContent = ctx.mcStale() ? '⚠ Inputs changed since this run: press Run again.' : `Last run: ${mc.n.toLocaleString()} scenarios.`;
+    stale.textContent = ctx.mcStale() ? 'Inputs changed since this run: press Run again.' : `Last run: ${mc.n.toLocaleString()} scenarios.`;
     const lim = s.case.paybackLimit;
     out.append(h('div', { class: 'grid lcd-grid' },
       tile('P(PAYBACK ≤ ' + lim + ')', pct(mc.pMeet, 0), mc.pMeet >= 0.7 ? 'ok' : 'bad', 'share of runs inside guardrail'),
@@ -768,15 +769,15 @@ function tile(label, value, state, sub) {
 
 // ---------------------------------------------------------------- REPORT
 VIEWS.push({
-  id: 'report', title: 'Board Report', icon: '📋',
+  id: 'report', title: 'Board Report', icon: 'report',
   build(ctx) {
     return [
-      win('Board report: live one-pager', { icon: '📋', help: 'A printable summary that rebuilds from the current inputs. Print it or save as PDF from the print dialog, or copy it as text for an email or a doc.' },
+      win('Board report: live one-pager', { icon: 'report', help: 'A printable summary that rebuilds from the current inputs. Print it or save as PDF from the print dialog, or copy it as text for an email or a doc.' },
         h('div', { class: 'btn-row no-print' },
-          h('button', { class: 'btn btn-primary', onclick: () => ctx.printReport() }, '🖨 Print / save as PDF'),
-          h('button', { class: 'btn', onclick: () => ctx.copyReport() }, '📋 Copy as text')),
+          h('button', { class: 'btn btn-primary', onclick: () => ctx.printReport() }, 'Print / save as PDF'),
+          h('button', { class: 'btn', onclick: () => ctx.copyReport() }, 'Copy as text')),
         h('article', { id: 'report', class: 'report' })),
-      win('Change log: inputs that differ from the PDF / defaults', { icon: '📝', cls: 'no-print', help: 'Every input you have changed, with its original value. Revert any line on its own, or reset everything from the toolbar.' }, h('div', { id: 'changes' })),
+      win('Change log: inputs that differ from the PDF / defaults', { icon: 'edit', cls: 'no-print', help: 'Every input you have changed, with its original value. Revert any line on its own, or reset everything from the toolbar.' }, h('div', { id: 'changes' })),
     ];
   },
   update(ctx, R) {
@@ -810,7 +811,7 @@ VIEWS.push({
     const ch = document.getElementById('changes'); ch.innerHTML = '';
     if (!diffs.length) { ch.append(p('No changes: every input is at its PDF / default value.')); return; }
     const fmtV = (v) => (typeof v === 'number' ? String(+v.toFixed(4)) : String(v).slice(0, 40));
-    ch.append(table(['Input', 'Default', 'Now', ''], diffs.map((d) => [labelFor(d.path), fmtV(d.from), fmtV(d.to), h('button', { class: 'btn btn-sm', onclick: () => ctx.revert(d.path) }, '↶ Revert')]), { cls: 'tbl-small' }));
+    ch.append(table(['Input', 'Default', 'Now', ''], diffs.map((d) => [labelFor(d.path), fmtV(d.from), fmtV(d.to), h('button', { class: 'btn btn-sm', onclick: () => ctx.revert(d.path) }, 'Revert')]), { cls: 'tbl-small' }));
     el.append(sec(`Changed from the PDF / defaults (${diffs.length})`, h('ul', { class: 'rep-changes' }, diffs.slice(0, 20).map((d) => h('li', {}, `${labelFor(d.path)}: ${fmtV(d.from)} → ${fmtV(d.to)}`)), diffs.length > 20 ? h('li', {}, `…and ${diffs.length - 20} more`) : null)));
   },
 });

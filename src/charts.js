@@ -41,6 +41,8 @@ export function applyChartTheme(name) {
   Chart.defaults.elements.bar.borderColor = T.barBorderColor;
   Chart.defaults.elements.bar.borderRadius = T.radius;
   Chart.defaults.plugins.legend.labels.usePointStyle = !!T.radius;
+  Chart.defaults.plugins.legend.labels.boxWidth = T.radius ? 8 : 14;
+  Chart.defaults.plugins.legend.labels.boxHeight = T.radius ? 8 : 12;
 }
 
 Chart.defaults.font.family = "'VT323', 'Courier New', monospace";

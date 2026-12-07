@@ -9,9 +9,10 @@ import {
 import { VIEWS } from './views.js';
 import { destroyAll, applyChartTheme } from './charts.js';
 import { h, $, cr, pct, num, download, toast, getPath, setPath } from './ui.js';
+import { icon } from './icons.js';
 
 const STORE = 'freshloop-sim-97';
-const THEMES = { glass: '✨ Glass (light)', 'glass-dark': '🌙 Glass (dark)', retro: '🖥 Retro 97' };
+const THEMES = { glass: 'Glass (light)', 'glass-dark': 'Glass (dark)', retro: 'Retro 97' };
 const THEME_KEY = STORE + ':theme';
 let theme = localStorage.getItem(THEME_KEY) || 'glass';
 if (!THEMES[theme]) theme = 'glass';
@@ -203,7 +204,7 @@ function show(id) {
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', t.dataset.id === id ? 'true' : 'false'));
   document.querySelectorAll('.dock-item').forEach((t) => t.classList.toggle('active', t.dataset.id === id));
   const sel = $('#tab-select'); if (sel) sel.value = id;
-  $('#task-current').textContent = view.icon + ' ' + view.title;
+  $('#task-current').replaceChildren(icon(view.icon, { size: 14 }) || '', ' ' + view.title);
   $('#mb-view').textContent = view.title;
   history.replaceState(null, '', '#tab=' + id);
   refresh();
@@ -248,8 +249,8 @@ const actions = {
     const all = loadJSON(STORE + ':slots') || {};
     const names = Object.keys(all);
     openDialog('Open saved scenario', names.length ? h('ul', { class: 'slot-list' }, names.map((n) => h('li', {},
-      h('button', { class: 'btn', onclick: () => { closeDialog(); replaceState(deepMerge(defaultState(), all[n]), 'Loaded "' + n + '".'); } }, '📂 ' + n),
-      h('button', { class: 'btn btn-x', 'aria-label': 'Delete ' + n, onclick: (e) => { delete all[n]; localStorage.setItem(STORE + ':slots', JSON.stringify(all)); e.target.closest('li').remove(); } }, '✕')))) : h('p', {}, 'No saved scenarios yet. Use Save first.'));
+      h('button', { class: 'btn', onclick: () => { closeDialog(); replaceState(deepMerge(defaultState(), all[n]), 'Loaded "' + n + '".'); } }, icon('folderOpen'), n),
+      h('button', { class: 'btn btn-x', 'aria-label': 'Delete ' + n, onclick: (e) => { delete all[n]; localStorage.setItem(STORE + ':slots', JSON.stringify(all)); e.target.closest('li').remove(); } }, icon('x', { size: 14 }))))) : h('p', {}, 'No saved scenarios yet. Use Save first.'));
   },
   reset() {
     if (!confirm('Reset ALL inputs to the case PDF defaults and team assumptions? (You can undo this.)')) return;
@@ -287,7 +288,7 @@ function openDialog(title, body) {
   closeDialog();
   const d = h('div', { class: 'modal-back', id: 'modal', onclick: (e) => { if (e.target.id === 'modal') closeDialog(); } },
     h('div', { class: 'window modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      h('div', { class: 'title-bar' }, h('span', { class: 'title-text' }, h('span', { class: 'title-icon' }, '🗔'), title), h('span', { class: 'title-btns' }, h('button', { class: 'tb-btn', 'aria-label': 'Close', onclick: closeDialog }, '×'))),
+      h('div', { class: 'title-bar' }, h('span', { class: 'title-text' }, h('span', { class: 'title-icon' }, icon('window', { size: 15 })), title), h('span', { class: 'title-btns' }, h('button', { class: 'tb-btn', 'aria-label': 'Close', onclick: closeDialog }, icon('x', { size: 12 })))),
       h('div', { class: 'win-body' }, body, h('div', { class: 'btn-row right' }, h('button', { class: 'btn', onclick: closeDialog }, 'OK')))));
   document.body.append(d);
 }
@@ -297,15 +298,15 @@ function closeDialog() { $('#modal')?.remove(); }
 function paletteEntries() {
   const out = [];
   VIEWS.forEach((v) => out.push({ kind: 'Go to', label: v.title, icon: v.icon, run: () => show(v.id) }));
-  [['Save scenario', '💾', actions.save], ['Open saved scenario', '📂', actions.open], ['Copy share link', '🔗', actions.share], ['Export inputs JSON', '⬇', actions.exportJson],
-    ['Import inputs JSON', '⬆', actions.importJson], ['Export summary CSV', '📄', actions.exportSummary], ['Undo', '↶', actions.undo], ['Redo', '↷', actions.redo],
-    ['Pin current as reference', '📌', () => { show('dash'); ctx.pin(); }], ['Run Monte Carlo', '🎲', () => { show('risk'); ctx.runMC(); }], ['Print board report', '🖨', () => { show('report'); ctx.printReport(); }],
-    ['Reset everything to PDF defaults', '↺', actions.reset]].forEach(([l, i, f]) => out.push({ kind: 'Action', label: l, icon: i, run: f }));
-  Object.entries(THEMES).forEach(([k, l]) => out.push({ kind: 'Theme', label: l, icon: '🎨', run: () => applyTheme(k) }));
-  SCENARIOS.forEach((k) => out.push({ kind: 'Scenario', label: 'Make ' + SCENARIO_LABEL[k] + ' active', icon: '⚖', run: () => { state.active = k; show(current); } }));
+  [['Save scenario', 'save', actions.save], ['Open saved scenario', 'folderOpen', actions.open], ['Copy share link', 'link', actions.share], ['Export inputs JSON', 'download', actions.exportJson],
+    ['Import inputs JSON', 'upload', actions.importJson], ['Export summary CSV', 'table', actions.exportSummary], ['Undo', 'undo', actions.undo], ['Redo', 'redo', actions.redo],
+    ['Pin current as reference', 'pin', () => { show('dash'); ctx.pin(); }], ['Run Monte Carlo', 'shuffle', () => { show('risk'); ctx.runMC(); }], ['Print board report', 'printer', () => { show('report'); ctx.printReport(); }],
+    ['Reset everything to PDF defaults', 'reset', actions.reset]].forEach(([l, i, f]) => out.push({ kind: 'Action', label: l, icon: i, run: f }));
+  Object.entries(THEMES).forEach(([k, l]) => out.push({ kind: 'Theme', label: 'Theme: ' + l, icon: 'palette', run: () => applyTheme(k) }));
+  SCENARIOS.forEach((k) => out.push({ kind: 'Scenario', label: 'Make ' + SCENARIO_LABEL[k] + ' active', icon: 'scale', run: () => { state.active = k; show(current); } }));
   const walk = (o, pre) => Object.entries(o).forEach(([k, v]) => {
     const p = pre ? pre + '.' + k : k;
-    if (typeof v === 'number') out.push({ kind: 'Input', label: labelFor(p), icon: '✎', path: p, run: () => focusInput(p) });
+    if (typeof v === 'number') out.push({ kind: 'Input', label: labelFor(p), icon: 'edit', path: p, run: () => focusInput(p) });
     else if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p);
   });
   walk({ case: state.case, glob: state.glob, scen: state.scen, em: state.em, service: state.service, gate: state.gate, risk: state.risk }, '');
@@ -334,7 +335,7 @@ function openPalette() {
     sel = Math.min(sel, Math.max(0, list.length - 1));
     ul.innerHTML = '';
     list.forEach((e, i) => ul.append(h('li', { class: 'pal-item' + (i === sel ? ' sel' : ''), role: 'option', 'aria-selected': i === sel ? 'true' : 'false', onclick: () => { closeDialog(); e.run(); }, onmousemove: () => { if (sel !== i) { sel = i; render(); } } },
-      h('span', { class: 'pal-ic' }, e.icon), h('span', { class: 'pal-l' }, e.label), e.path ? h('span', { class: 'pal-v' }, String(+(+getPath(state, e.path)).toFixed(4))) : null, h('span', { class: 'pal-k' }, e.kind))));
+      h('span', { class: 'pal-ic' }, icon(e.icon)), h('span', { class: 'pal-l' }, e.label), e.path ? h('span', { class: 'pal-v' }, String(+(+getPath(state, e.path)).toFixed(4))) : null, h('span', { class: 'pal-k' }, e.kind))));
     if (!list.length) ul.append(h('li', { class: 'pal-empty' }, 'No matches.'));
     ul.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
   };
@@ -358,45 +359,45 @@ function buildShell() {
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const kmod = isMac ? '⌘' : 'Ctrl+';
   const tools = [
-    ['↶', 'Undo', actions.undo, 'btn-undo', kmod + 'Z'], ['↷', 'Redo', actions.redo, 'btn-redo', isMac ? '⇧⌘Z' : 'Ctrl+Y'],
-    ['💾', 'Save', actions.save], ['📂', 'Open', actions.open], ['🔗', 'Share', actions.share],
-    ['⬇', 'Export', actions.exportJson, null, 'Export inputs as JSON'], ['⬆', 'Import', actions.importJson, null, 'Import inputs JSON'], ['📄', 'CSV', actions.exportSummary, null, 'Summary CSV'],
-    ['🖨', 'Print', actions.print], ['↺', 'Reset', actions.reset, null, 'Reset to PDF defaults'],
+    ['undo', 'Undo', actions.undo, 'btn-undo', kmod + 'Z'], ['redo', 'Redo', actions.redo, 'btn-redo', isMac ? '⇧⌘Z' : 'Ctrl+Y'],
+    ['save', 'Save', actions.save], ['folderOpen', 'Open', actions.open], ['link', 'Share', actions.share],
+    ['download', 'Export', actions.exportJson, null, 'Export inputs as JSON'], ['upload', 'Import', actions.importJson, null, 'Import inputs JSON'], ['table', 'CSV', actions.exportSummary, null, 'Summary CSV'],
+    ['printer', 'Print', actions.print], ['reset', 'Reset', actions.reset, null, 'Reset to PDF defaults'],
   ];
   const themeSelect = () => h('select', { class: 'inp theme-select', 'aria-label': 'Theme', onchange: (e) => applyTheme(e.target.value) }, Object.entries(THEMES).map(([k, l]) => h('option', { value: k, selected: k === theme }, l)));
   app.append(
     h('header', { class: 'menubar' },
-      h('span', { class: 'mb-app' }, h('span', { class: 'mb-logo', 'aria-hidden': 'true' }, '🥛'), h('b', {}, 'FreshLoop')),
+      h('span', { class: 'mb-app' }, icon('logo', { size: 15, cls: 'mb-logo' }), h('b', {}, 'FreshLoop')),
       h('span', { class: 'mb-view', id: 'mb-view' }),
-      h('button', { class: 'mb-search', onclick: openPalette, 'aria-label': 'Search' }, '🔍 Search ', h('kbd', {}, kmod + 'K')),
+      h('button', { class: 'mb-search', onclick: openPalette, 'aria-label': 'Search' }, icon('search', { size: 13 }), 'Search ', h('kbd', {}, kmod + 'K')),
       h('span', { class: 'mb-right' }, h('span', { class: 'mb-chip', id: 'mb-scen' }), themeSelect(), h('span', { class: 'mb-clock', id: 'mb-clock' }))),
     h('div', { class: 'desktop' },
       h('div', { class: 'window main-window' },
         h('div', { class: 'title-bar big' },
-          h('span', { class: 'title-text' }, h('span', { class: 'title-icon' }, '🥛'), h('span', { id: 'app-title' }, 'FreshLoop — Harvest Hearth Foods')),
+          h('span', { class: 'title-text' }, h('span', { class: 'title-icon' }, icon('logo', { size: 16 })), h('span', { id: 'app-title' }, 'FreshLoop — Harvest Hearth Foods')),
           h('span', { class: 'title-btns' }, h('button', { class: 'tb-btn', 'aria-label': 'Help', onclick: () => show('help') }, '?'))),
-        h('div', { class: 'marquee', 'aria-hidden': 'true' }, h('span', {}, '★ CHAIN REACTION 2026 · ROUND 2 ★ Cut ₹90 cr wastage without losing the shelf ★ ₹18 cr budget · 30-month payback · 97% fill rate · −15% emissions intensity by FY29 ★ Every value is live: change it and watch the numbers move ★')),
+        h('div', { class: 'marquee', 'aria-hidden': 'true' }, h('span', {}, 'CHAIN REACTION 2026 · ROUND 2  ///  Cut ₹90 cr wastage without losing the shelf  ///  ₹18 cr budget · 30-month payback · 97% fill rate · −15% emissions intensity by FY29  ///  Every value is live: change it and watch the numbers move')),
         h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'File actions' },
-          tools.map(([i, l, f, id, tip]) => h('button', { class: 'btn tool', onclick: f, title: tip ? l + ' (' + tip + ')' : l, id }, h('span', { class: 'tool-i', 'aria-hidden': 'true' }, i), h('span', { class: 'tool-l' }, l))),
-          h('button', { class: 'btn tool tool-search', onclick: openPalette, title: 'Search everything (' + kmod + 'K)' }, h('span', { class: 'tool-i', 'aria-hidden': 'true' }, '🔍'), h('span', { class: 'tool-l' }, 'Find')),
+          tools.map(([i, l, f, id, tip]) => h('button', { class: 'btn tool', onclick: f, title: tip ? l + ' (' + tip + ')' : l, 'aria-label': l, id }, icon(i, { cls: 'tool-i' }), h('span', { class: 'tool-l' }, l))),
+          h('button', { class: 'btn tool tool-search', onclick: openPalette, title: 'Search everything (' + kmod + 'K)', 'aria-label': 'Find' }, icon('search', { cls: 'tool-i' }), h('span', { class: 'tool-l' }, 'Find')),
           h('label', { class: 'theme-wrap' }, h('span', { class: 'tool-l' }, 'Theme '), themeSelect())),
-        h('div', { class: 'tabs', role: 'tablist' }, VIEWS.map((v, i) => h('button', { class: 'tab', role: 'tab', 'data-id': v.id, title: v.title + (i < 9 ? ` (Alt+${i + 1})` : ''), onclick: () => show(v.id) }, h('span', { 'aria-hidden': 'true' }, v.icon), ' ', v.title))),
-        h('label', { class: 'tab-select-wrap' }, 'Go to: ', h('select', { id: 'tab-select', class: 'inp', onchange: (e) => show(e.target.value) }, VIEWS.map((v) => h('option', { value: v.id }, v.icon + ' ' + v.title)))),
+        h('div', { class: 'tabs', role: 'tablist' }, VIEWS.map((v, i) => h('button', { class: 'tab', role: 'tab', 'data-id': v.id, title: v.title + (i < 9 ? ` (Alt+${i + 1})` : ''), onclick: () => show(v.id) }, icon(v.icon, { size: 14 }), v.title))),
+        h('label', { class: 'tab-select-wrap' }, 'Go to: ', h('select', { id: 'tab-select', class: 'inp', onchange: (e) => show(e.target.value) }, VIEWS.map((v) => h('option', { value: v.id }, v.title)))),
         h('main', { id: 'view', class: 'view', tabindex: '-1' }),
         h('div', { class: 'status-bar' }, h('span', { id: 'status-l', class: 'sb-cell grow' }), h('span', { id: 'status-r', class: 'sb-cell' }), h('span', { class: 'sb-cell hide-sm', id: 'hits' }))),
-      h('p', { class: 'best-viewed' }, h('span', { class: 'retro-only' }, 'Best viewed at 800×600 or higher · Made with ♥ and 256 colours · '), 'Harvest Hearth Foods is a fictional company · Chain Reaction 2026')),
+      h('p', { class: 'best-viewed' }, h('span', { class: 'retro-only' }, 'Best viewed at 800×600 or higher · '), 'Harvest Hearth Foods is a fictional company · Chain Reaction 2026')),
     h('nav', { class: 'taskbar', 'aria-label': 'Sections' },
-      h('button', { class: 'btn start', id: 'start-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: toggleStart }, h('span', { class: 'start-logo', 'aria-hidden': 'true' }, '◆'), h('b', {}, 'Start')),
+      h('button', { class: 'btn start', id: 'start-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: toggleStart }, h('span', { class: 'start-logo', 'aria-hidden': 'true' }), h('b', {}, 'Start')),
       h('span', { class: 'task-btn', id: 'task-current' }),
-      h('span', { class: 'dock-items' }, VIEWS.map((v) => h('button', { class: 'dock-item', 'data-id': v.id, 'aria-label': v.title, onclick: () => show(v.id) }, h('span', { class: 'dock-ic', 'aria-hidden': 'true' }, v.icon), h('span', { class: 'dock-tip' }, v.title)))),
-      h('span', { class: 'tray' }, h('span', { 'aria-hidden': 'true' }, '🔊'), h('span', { id: 'clock' }))),
+      h('span', { class: 'dock-items' }, VIEWS.map((v) => h('button', { class: 'dock-item', 'data-id': v.id, 'aria-label': v.title, onclick: () => show(v.id) }, icon(v.icon, { size: 20, cls: 'dock-ic' }), h('span', { class: 'dock-tip' }, v.title)))),
+      h('span', { class: 'tray' }, h('span', { id: 'clock' }))),
     h('div', { class: 'start-menu window', id: 'start-menu', hidden: true },
       h('div', { class: 'sm-side' }, h('span', {}, 'FreshLoop', h('b', {}, '97'))),
       h('div', { class: 'sm-items' },
-        VIEWS.map((v) => h('button', { class: 'sm-item', onclick: () => { toggleStart(); show(v.id); } }, h('span', { class: 'sm-ic' }, v.icon), v.title)),
+        VIEWS.map((v) => h('button', { class: 'sm-item', onclick: () => { toggleStart(); show(v.id); } }, icon(v.icon, { cls: 'sm-ic' }), v.title)),
         h('hr'),
-        h('button', { class: 'sm-item', onclick: () => { toggleStart(); applyTheme('glass'); } }, h('span', { class: 'sm-ic' }, '✨'), 'Switch to Glass theme'),
-        h('button', { class: 'sm-item', onclick: () => { toggleStart(); actions.reset(); } }, h('span', { class: 'sm-ic' }, '↺'), 'Reset to PDF defaults'))),
+        h('button', { class: 'sm-item', onclick: () => { toggleStart(); applyTheme('glass'); } }, icon('palette', { cls: 'sm-ic' }), 'Switch to Glass theme'),
+        h('button', { class: 'sm-item', onclick: () => { toggleStart(); actions.reset(); } }, icon('reset', { cls: 'sm-ic' }), 'Reset to PDF defaults'))),
   );
   const n = (+localStorage.getItem(STORE + ':hits') || 0) + 1;
   localStorage.setItem(STORE + ':hits', n);
