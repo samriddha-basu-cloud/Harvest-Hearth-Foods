@@ -8,7 +8,8 @@ Every input starts at the case PDF value or a clearly labelled team assumption, 
 
 ## Themes
 
-- **Glass (light)** is the default: macOS-style frosted glass with translucent cards, traffic-light window controls, a top menu bar and a dock.
+- **SIOM (case comp)** is the default: white surfaces in Symbiosis Institute of Operations Management red, the SIOM logo in the menu bar and a board-ask banner on the dashboard.
+- **Glass (light)**: macOS-style frosted glass with translucent cards, traffic-light window controls, a top menu bar and a dock.
 - **Glass (dark)**: the same design on a dark wallpaper.
 - **Retro 97**: the original Windows 95 look, with LCD read-outs, a marquee and a Start menu.
 
@@ -19,7 +20,9 @@ Switch themes from the toolbar, the menu bar or the search palette. Your choice 
 | Tab | What you can do |
 | --- | --- |
 | Dashboard | LCD-style KPIs, cumulative cash for all three scenarios, guardrail checks (₹18 cr budget, 30-month payback, 97% fill rate, −15% emissions intensity) and quick-tune sliders |
+| Market | Market facts with sources (milk output, dairy growth, quick commerce, cold chain), a growth-multiplies-waste calculator, channel mix, category economics, competitive position and a PESTEL scan |
 | Case Data | Edit every PDF fact: revenue, wastage, source shares, categories, channels, logistics, emissions, guardrails, pilot evidence |
+| Framework | The FRESH framework (Forecast, Returns, Execute, Ship, Human in the loop) with live ₹ value per pillar, time-frame classification of every initiative into H1 quick wins / H2 core build / H3 scale / beyond 24 months, impact-vs-effort grid and the decision loop |
 | Assumptions | Scenario levers (Conservative / Base / Optimistic), cash conversion, gain-shares, discount rate, rollout timing with a live Gantt |
 | Budget | Add, edit or delete budget lines, run costs and nature; ceiling and tranche check |
 | Cash Flow | Run-rate bridge from wastage to cash, monthly benefit vs cost, year-wise and month-wise tables, CSV export |
@@ -29,7 +32,8 @@ Switch themes from the toolbar, the menu bar or the search palette. Your choice 
 | Wastage & Service | Wastage bridge, the Finance 7.8% vs Operations 5.9% reconciliation, fill-rate trade-off calculator |
 | Strategy | Focus-area choices, and editable weighted matrices for the alternatives and the pilot region |
 | AI & People | Decision loop, models, decision rights, stakeholder incentives |
-| Roadmap & Risk | Phases with budgets that update from the Budget tab, gates, risk register |
+| Roadmap & Risk | H1/H2/H3 phases with budgets that update from the Budget tab, gates, risk register, and an **NCR pilot sample-size calculator** (power, design effect for beat clusters, attrition) |
+| Judges' Q&A | Round 2 feedback and where each point is answered, likely judge questions with answers that use live numbers, managed-downside table, Returns Guarantee 2.0 rules and dispute clock, AI validation targets, governance and critical dependencies |
 | Board Report | A live printable one-pager (save as PDF or copy as text), plus a change log of every input that differs from the PDF, with per-line revert |
 
 Productivity features:

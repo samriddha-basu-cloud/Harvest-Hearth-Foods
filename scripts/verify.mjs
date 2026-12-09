@@ -13,7 +13,7 @@ const expect = [
 const sens = sensitivity(st);
 [30.347, 21.598, 26.666, 22.301, 28.182, 31.938, 25.463, 26.089, 29.218].forEach((v, i) => expect.push(['Sens ' + sens[i].label, sens[i].payback, v]));
 const em = emissions(st);
-expect.push(['Emis tonnes', em.T, 123911.124], ['Emis FL', em.fl, 6622.644], ['Emis total red', em.reduction, 0.15043]);
+expect.push(['Emis tonnes', em.T, 123911.124], ['Emis FL', em.fl, 6622.644], ['Emis total red', em.reduction, 0.16535]);
 expect.push(['Recon gap', reconciliation(st).gap, 22.15]);
 let bad = 0;
 for (const [n, got, want] of expect) {

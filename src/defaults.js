@@ -91,11 +91,13 @@ export function defaultState() {
       evAdd: 110,
       evKmDay: 70, evDieselL: 8.75, evKwhKm: 0.25, evLoss: 1.1,
       scope2Share: 0.55,
-      reShare: 0.30,
-      eeShare: 0.05,
+      reShare: 0.35,
+      eeShare: 0.06,
       volumeGrowth: 0.0, // dispatch volume growth to FY29
       logIntensityDrift: 0.0, // change in logistics intensity from QC mix (+ = worse)
     },
+    market: { growth: 0.10, years: 3 }, // assumption: Harvest Hearth revenue growth
+    exp: { base: 0.037, sd: 0.025, rel: 0.15, alpha: 0.05, power: 0.8, r2: 0.5, attr: 0.2, m: 8, icc: 0.05, planned: 270, pool: 960 }, // NCR pilot design
     gate: { month: 9, keepShare: 1.0 }, // stage-gate simulator: on a failed gate, year-2 spend = recurring lines x keepShare
     risk: { runs: 2000, seed: 42, rho: 0.5, vcLow: 0.60, vcHigh: 0.80, lagMax: 6, spendToCap: true },
     goal: { metric: 'payback', target: 30, lever: 'mult', scen: 'Base' },
@@ -146,6 +148,8 @@ const L = {
   'em.evDieselL': 'Diesel litres per van-day', 'em.evKwhKm': 'EV kWh per km', 'em.evLoss': 'EV charging loss factor', 'em.scope2Share': 'Scope 2 share of plant emissions',
   'em.reShare': 'Renewable share of plant electricity', 'em.eeShare': 'Plant efficiency saving', 'em.volumeGrowth': 'Volume growth to FY29', 'em.logIntensityDrift': 'Logistics intensity drift',
   'service.penaltyPct': 'Stock-out penalty %', 'service.stockSavingPerPt': 'Waste avoided per fill-rate point',
+  'market.growth': 'Revenue growth per year (market view)', 'market.years': 'Years ahead (market view)',
+  'exp.base': 'Pilot: baseline return rate', 'exp.sd': 'Pilot: std deviation', 'exp.rel': 'Pilot: reduction to detect', 'exp.alpha': 'Pilot: significance', 'exp.power': 'Pilot: power', 'exp.r2': 'Pilot: baseline R²', 'exp.attr': 'Pilot: attrition', 'exp.m': 'Pilot: distributors per beat', 'exp.icc': 'Pilot: intra-cluster correlation', 'exp.planned': 'Pilot: planned per arm', 'exp.pool': 'Pilot: NCR distributors',
   'gate.month': 'Stage-gate month', 'gate.keepShare': 'Recurring year-2 spend kept if gate fails',
   'risk.runs': 'Monte Carlo runs', 'risk.seed': 'Random seed', 'risk.rho': 'Lever correlation', 'risk.vcLow': 'Variable-cost share low', 'risk.vcHigh': 'Variable-cost share high', 'risk.lagMax': 'Maximum delay',
 };
@@ -161,5 +165,5 @@ export function labelFor(path) {
 // Which tab owns an input path
 export function tabFor(path) {
   const k = path.split('.')[0];
-  return { case: 'case', glob: 'asm', scen: 'asm', em: 'emis', service: 'waste', budget: 'budget', runCost: 'budget', alt: 'strat', pilot: 'strat', gate: 'risk', risk: 'risk', goal: 'risk' }[k] || 'dash';
+  return { case: 'case', glob: 'asm', scen: 'asm', em: 'emis', service: 'waste', budget: 'budget', runCost: 'budget', alt: 'strat', pilot: 'strat', gate: 'risk', risk: 'risk', goal: 'risk', market: 'market', exp: 'road' }[k] || 'dash';
 }

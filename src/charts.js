@@ -21,6 +21,10 @@ const THEMES = {
 };
 THEMES['glass-dark'] = { ...THEMES.glass, text: '#f5f5f7', grid: 'rgba(235,235,245,.12)', axis: 'rgba(235,235,245,.3)', tipBg: 'rgba(44,44,46,.92)', tipText: '#f5f5f7', tipBorder: 'rgba(255,255,255,.1)', pal: { ...THEMES.glass.pal, silver: 'rgba(235,235,245,.25)', black: '#f5f5f7' } };
 
+THEMES['glass-siom'] = { ...THEMES.glass, text: '#262626', grid: 'rgba(38,38,38,.10)', axis: 'rgba(38,38,38,.3)', radius: 4,
+  pal: { navy: '#C4161C', teal: '#8E0F13', maroon: '#E8A0A3', olive: '#B7791F', purple: '#5A5A5A', green: '#2E7D32', red: '#C4161C', grey: '#8C8C8C', silver: 'rgba(38,38,38,.18)', magenta: '#8E0F13', cyan: '#E8A0A3', yellow: '#B7791F', black: '#262626' },
+  sc: { Cons: '#B7791F', Base: '#C4161C', Opt: '#2E7D32' } };
+
 export const PAL = { ...THEMES.retro.pal };
 export const SC_COLOR = { ...THEMES.retro.sc };
 let T = THEMES.retro;

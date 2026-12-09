@@ -7,15 +7,17 @@ import {
   monteCarlo,
 } from './model.js';
 import { VIEWS } from './views.js';
+import './views2.js';
 import { destroyAll, applyChartTheme } from './charts.js';
 import { h, $, cr, pct, num, download, toast, getPath, setPath } from './ui.js';
 import { icon } from './icons.js';
 
 const STORE = 'freshloop-sim-97';
-const THEMES = { glass: 'Glass (light)', 'glass-dark': 'Glass (dark)', retro: 'Retro 97' };
-const THEME_KEY = STORE + ':theme';
-let theme = localStorage.getItem(THEME_KEY) || 'glass';
-if (!THEMES[theme]) theme = 'glass';
+const THEMES = { 'glass-siom': 'SIOM (case comp)', glass: 'Glass (light)', 'glass-dark': 'Glass (dark)', retro: 'Retro 97' };
+const THEME_KEY = STORE + ':theme2';
+const DEFAULT_THEME = 'glass-siom';
+let theme = localStorage.getItem(THEME_KEY) || DEFAULT_THEME;
+if (!THEMES[theme]) theme = DEFAULT_THEME;
 
 let state = loadInitial();
 let current = location.hash.startsWith('#tab=') ? location.hash.slice(5) : 'dash';
@@ -224,12 +226,12 @@ function updateStatus() {
 
 // ---------------------------------------------------------------- theme
 function applyTheme(t, rebuild = true) {
-  theme = THEMES[t] ? t : 'glass';
+  theme = THEMES[t] ? t : DEFAULT_THEME;
   document.documentElement.dataset.theme = theme;
   localStorage.setItem(THEME_KEY, theme);
   applyChartTheme(theme);
   const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.content = theme === 'retro' ? '#008080' : theme === 'glass-dark' ? '#1c1c2e' : '#dfe7f5';
+  if (meta) meta.content = theme === 'retro' ? '#008080' : theme === 'glass-dark' ? '#1c1c2e' : theme === 'glass-siom' ? '#C4161C' : '#dfe7f5';
   const tt = $('#app-title');
   if (tt) tt.textContent = theme === 'retro' ? 'FreshLoop Simulator 97 — Harvest Hearth Foods' : 'FreshLoop — Harvest Hearth Foods';
   document.querySelectorAll('.theme-select').forEach((s) => { s.value = theme; });
@@ -300,7 +302,7 @@ function paletteEntries() {
   VIEWS.forEach((v) => out.push({ kind: 'Go to', label: v.title, icon: v.icon, run: () => show(v.id) }));
   [['Save scenario', 'save', actions.save], ['Open saved scenario', 'folderOpen', actions.open], ['Copy share link', 'link', actions.share], ['Export inputs JSON', 'download', actions.exportJson],
     ['Import inputs JSON', 'upload', actions.importJson], ['Export summary CSV', 'table', actions.exportSummary], ['Undo', 'undo', actions.undo], ['Redo', 'redo', actions.redo],
-    ['Pin current as reference', 'pin', () => { show('dash'); ctx.pin(); }], ['Run Monte Carlo', 'shuffle', () => { show('risk'); ctx.runMC(); }], ['Print board report', 'printer', () => { show('report'); ctx.printReport(); }],
+    ['Pin current as reference', 'pin', () => { show('dash'); ctx.pin(); }], ['Run Monte Carlo', 'shuffle', () => { show('risk'); ctx.runMC(); }], ['Print board report', 'printer', () => { show('report'); ctx.printReport(); }], ['Download Excel model', 'table', () => { const a = document.createElement('a'); a.href = '/HarvestHearth_FreshLoop_Financial_Model.xlsx'; a.download = ''; a.click(); }],
     ['Reset everything to PDF defaults', 'reset', actions.reset]].forEach(([l, i, f]) => out.push({ kind: 'Action', label: l, icon: i, run: f }));
   Object.entries(THEMES).forEach(([k, l]) => out.push({ kind: 'Theme', label: 'Theme: ' + l, icon: 'palette', run: () => applyTheme(k) }));
   SCENARIOS.forEach((k) => out.push({ kind: 'Scenario', label: 'Make ' + SCENARIO_LABEL[k] + ' active', icon: 'scale', run: () => { state.active = k; show(current); } }));
@@ -309,7 +311,7 @@ function paletteEntries() {
     if (typeof v === 'number') out.push({ kind: 'Input', label: labelFor(p), icon: 'edit', path: p, run: () => focusInput(p) });
     else if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p);
   });
-  walk({ case: state.case, glob: state.glob, scen: state.scen, em: state.em, service: state.service, gate: state.gate, risk: state.risk }, '');
+  walk({ case: state.case, glob: state.glob, scen: state.scen, em: state.em, service: state.service, gate: state.gate, risk: state.risk, market: state.market, exp: state.exp }, '');
   return out;
 }
 function focusInput(path) {
@@ -367,7 +369,7 @@ function buildShell() {
   const themeSelect = () => h('select', { class: 'inp theme-select', 'aria-label': 'Theme', onchange: (e) => applyTheme(e.target.value) }, Object.entries(THEMES).map(([k, l]) => h('option', { value: k, selected: k === theme }, l)));
   app.append(
     h('header', { class: 'menubar' },
-      h('span', { class: 'mb-app' }, icon('logo', { size: 15, cls: 'mb-logo' }), h('b', {}, 'FreshLoop')),
+      h('span', { class: 'mb-app' }, h('img', { class: 'mb-siom', src: '/siom-logo.png', alt: 'SIOM Nashik' }), icon('logo', { size: 15, cls: 'mb-logo' }), h('b', {}, 'FreshLoop'), h('span', { class: 'mb-team' }, 'Team SIOM · Chain Reaction 2026')),
       h('span', { class: 'mb-view', id: 'mb-view' }),
       h('button', { class: 'mb-search', onclick: openPalette, 'aria-label': 'Search' }, icon('search', { size: 13 }), 'Search ', h('kbd', {}, kmod + 'K')),
       h('span', { class: 'mb-right' }, h('span', { class: 'mb-chip', id: 'mb-scen' }), themeSelect(), h('span', { class: 'mb-clock', id: 'mb-clock' }))),
@@ -396,7 +398,7 @@ function buildShell() {
       h('div', { class: 'sm-items' },
         VIEWS.map((v) => h('button', { class: 'sm-item', onclick: () => { toggleStart(); show(v.id); } }, icon(v.icon, { cls: 'sm-ic' }), v.title)),
         h('hr'),
-        h('button', { class: 'sm-item', onclick: () => { toggleStart(); applyTheme('glass'); } }, icon('palette', { cls: 'sm-ic' }), 'Switch to Glass theme'),
+        h('button', { class: 'sm-item', onclick: () => { toggleStart(); applyTheme('glass-siom'); } }, icon('palette', { cls: 'sm-ic' }), 'Switch to SIOM theme'),
         h('button', { class: 'sm-item', onclick: () => { toggleStart(); actions.reset(); } }, icon('reset', { cls: 'sm-ic' }), 'Reset to PDF defaults'))),
   );
   const n = (+localStorage.getItem(STORE + ':hits') || 0) + 1;
