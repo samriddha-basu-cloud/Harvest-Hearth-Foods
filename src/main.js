@@ -369,7 +369,7 @@ function buildShell() {
   const themeSelect = () => h('select', { class: 'inp theme-select', 'aria-label': 'Theme', onchange: (e) => applyTheme(e.target.value) }, Object.entries(THEMES).map(([k, l]) => h('option', { value: k, selected: k === theme }, l)));
   app.append(
     h('header', { class: 'menubar' },
-      h('span', { class: 'mb-app' }, h('img', { class: 'mb-siom', src: '/siom-logo.png', alt: 'SIOM Nashik' }), icon('logo', { size: 15, cls: 'mb-logo' }), h('b', {}, 'FreshLoop'), h('span', { class: 'mb-team' }, 'Team SIOM · Chain Reaction 2026')),
+      h('span', { class: 'mb-app' }, h('img', { class: 'mb-siom', src: '/siom-logo.png', alt: 'SIOM Nashik' }), icon('logo', { size: 15, cls: 'mb-logo' }), h('b', {}, 'FreshLoop'), h('span', { class: 'mb-team' }, 'Team Rangers · Chain Reaction 2026')),
       h('span', { class: 'mb-view', id: 'mb-view' }),
       h('button', { class: 'mb-search', onclick: openPalette, 'aria-label': 'Search' }, icon('search', { size: 13 }), 'Search ', h('kbd', {}, kmod + 'K')),
       h('span', { class: 'mb-right' }, h('span', { class: 'mb-chip', id: 'mb-scen' }), themeSelect(), h('span', { class: 'mb-clock', id: 'mb-clock' }))),
@@ -387,7 +387,7 @@ function buildShell() {
         h('label', { class: 'tab-select-wrap' }, 'Go to: ', h('select', { id: 'tab-select', class: 'inp', onchange: (e) => show(e.target.value) }, VIEWS.map((v) => h('option', { value: v.id }, v.title)))),
         h('main', { id: 'view', class: 'view', tabindex: '-1' }),
         h('div', { class: 'status-bar' }, h('span', { id: 'status-l', class: 'sb-cell grow' }), h('span', { id: 'status-r', class: 'sb-cell' }), h('span', { class: 'sb-cell hide-sm', id: 'hits' }))),
-      h('p', { class: 'best-viewed' }, h('span', { class: 'retro-only' }, 'Best viewed at 800×600 or higher · '), 'Harvest Hearth Foods is a fictional company · Chain Reaction 2026')),
+      h('p', { class: 'best-viewed' }, h('span', { class: 'retro-only' }, 'Best viewed at 800×600 or higher · '), 'Team Rangers, SIOM Nashik: Girish Pandey (Team Leader) · Souraj Roy · Samriddha Basu · Harvest Hearth Foods is a fictional company · Chain Reaction 2026')),
     h('nav', { class: 'taskbar', 'aria-label': 'Sections' },
       h('button', { class: 'btn start', id: 'start-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: toggleStart }, h('span', { class: 'start-logo', 'aria-hidden': 'true' }), h('b', {}, 'Start')),
       h('span', { class: 'task-btn', id: 'task-current' }),

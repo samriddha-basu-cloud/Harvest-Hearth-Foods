@@ -341,9 +341,10 @@ if (dash) {
     h('section', { class: 'hero' },
       h('div', { class: 'hero-l' },
         h('img', { class: 'hero-logo', src: '/siom-logo-white.png', alt: 'Symbiosis Institute of Operations Management, Nashik' }),
-        h('div', { class: 'hero-k' }, 'CHAIN REACTION 2026 · ROUND 2 · TEAM SIOM'),
+        h('div', { class: 'hero-k' }, 'CHAIN REACTION 2026 · ROUND 2 · TEAM RANGERS'),
         h('h1', {}, 'FreshLoop: make the shelf pull, not the plant push'),
-        h('p', { id: 'hero-ask' })),
+        h('p', { id: 'hero-ask' }),
+        h('div', { class: 'hero-team' }, h('b', {}, 'Team Rangers'), ' · Girish Pandey (Team Leader) · Souraj Roy · Samriddha Basu')),
       h('div', { class: 'hero-r', id: 'hero-kpis' })),
     ...ob(ctx),
   ];

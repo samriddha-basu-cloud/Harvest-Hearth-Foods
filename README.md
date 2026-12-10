@@ -6,6 +6,8 @@ Every input starts at the case PDF value or a clearly labelled team assumption, 
 
 > Harvest Hearth Foods is a fictional company. All case figures are illustrative.
 
+Built by **Team Rangers** (Symbiosis Institute of Operations Management, Nashik): Girish Pandey (Team Leader), Souraj Roy and Samriddha Basu.
+
 ## Themes
 
 - **SIOM (case comp)** is the default: white surfaces in Symbiosis Institute of Operations Management red, the SIOM logo in the menu bar and a board-ask banner on the dashboard.

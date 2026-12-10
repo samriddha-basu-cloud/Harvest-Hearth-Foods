@@ -786,7 +786,7 @@ VIEWS.push({
     const el = document.getElementById('report'); el.innerHTML = '';
     const sec = (t, ...k) => h('section', { class: 'rep-sec' }, h('h3', {}, t), ...k);
     el.append(
-      h('header', { class: 'rep-head' }, h('div', {}, h('div', { class: 'rep-kicker' }, 'HARVEST HEARTH FOODS · BOARD INVESTMENT PROPOSAL'), h('h2', {}, 'FreshLoop: make the shelf pull, not the plant push')), h('div', { class: 'rep-date' }, new Date().toLocaleString())),
+      h('header', { class: 'rep-head' }, h('div', {}, h('div', { class: 'rep-kicker' }, 'HARVEST HEARTH FOODS · BOARD INVESTMENT PROPOSAL · TEAM RANGERS'), h('h2', {}, 'FreshLoop: make the shelf pull, not the plant push')), h('div', { class: 'rep-date' }, new Date().toLocaleString())),
       h('p', { class: 'rep-lead' }, `Recommendation: approve ${cr(sc.impl, 2)} (ceiling ${cr(s.case.budgetCap, 1)}) in two tranches, ${cr(R.bt.y1 * sc.impl / (R.bt.total || 1), 2)} now and ${cr(R.bt.y2 * sc.impl / (R.bt.total || 1), 2)} on month-${s.gate.month} evidence. In the ${SCENARIO_LABEL[s.active].toLowerCase()} case wastage falls ${pct(A.rr.wastagePct)} (${pct(s.case.wastage / s.case.revenue)} → ${pct(A.rr.newWastageRate)} of revenue), the plan returns ${cr(A.rr.cashable)} a year at run-rate and pays back in ${mo(A.payback)}${okPay ? ', inside' : ', OUTSIDE'} the ${lim}-month guardrail.`),
       sec('Scenarios', table(['', ...SCENARIOS.map((k) => SCENARIO_LABEL[k])], [
         ['24-month spend', ...SCENARIOS.map((k) => cr(R.scen[k].s.impl, 2))],
